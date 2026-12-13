@@ -110,7 +110,10 @@ interface MonodotCodeEditorProps {
   readOnly?: boolean;
   minHeight?: string;
   maxHeight?: string;
+  height?: string;
+  fontSize?: number;
   placeholder?: string;
+  className?: string;
 }
 
 export function MonodotCodeEditor({
@@ -119,8 +122,11 @@ export function MonodotCodeEditor({
   onChange,
   readOnly = false,
   minHeight = "320px",
-  maxHeight = "520px",
+  maxHeight,
+  height,
+  fontSize = 13,
   placeholder,
+  className = "",
 }: MonodotCodeEditorProps) {
   const extensions = useMemo(
     () => [
@@ -128,12 +134,16 @@ export function MonodotCodeEditor({
       syntaxHighlighting(monodotHighlightStyle),
       indentUnit.of("    "),
       EditorView.lineWrapping,
+      EditorView.theme({
+        "&": { fontSize: `${fontSize}px`, height: height ? "100%" : "auto" },
+        ".cm-scroller": { overflow: "auto" },
+      }),
     ],
-    [language]
+    [language, fontSize, height]
   );
 
   return (
-    <div className="bg-[#09090c]">
+    <div className={`bg-[#09090c] ${height ? "h-full" : ""} ${className}`}>
       <CodeMirror
         value={value}
         onChange={onChange}
@@ -142,8 +152,10 @@ export function MonodotCodeEditor({
         readOnly={readOnly}
         editable={!readOnly}
         placeholder={placeholder}
-        minHeight={minHeight}
-        maxHeight={maxHeight}
+        height={height}
+        minHeight={height ? undefined : minHeight}
+        maxHeight={height ? undefined : maxHeight}
+        className={height ? "h-full" : undefined}
         basicSetup={{
           lineNumbers: true,
           highlightActiveLineGutter: !readOnly,

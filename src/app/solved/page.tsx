@@ -1,8 +1,10 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -10,6 +12,7 @@ import {
   Copy,
   ExternalLink,
   Loader2,
+  Maximize2,
   RefreshCw,
   Search,
   Send,
@@ -27,31 +30,19 @@ const STARTER_TEMPLATES: Record<PreferredLanguage, string> = {
   "C++20": `#include <bits/stdc++.h>
 using namespace std;
 
-void solve() {
-    int n;
-    cin >> n;
-    
-}
-
 int main() {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-    int t = 1;
-    cin >> t;
-    while (t--) solve();
+
+
+
     return 0;
 }
 `,
   "Python 3": `import sys
 input = sys.stdin.readline
 
-def solve():
-    n = int(input())
-    
 
-t = int(input())
-for _ in range(t):
-    solve()
 `,
   Java: `import java.io.*;
 import java.util.*;
@@ -59,12 +50,9 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
-        int t = Integer.parseInt(br.readLine().trim());
-        StringBuilder out = new StringBuilder();
-        while (t-- > 0) {
-            
-        }
-        System.out.print(out);
+
+
+
     }
 }
 `,
@@ -73,11 +61,9 @@ public class Main {
 fn main() {
     let mut input = String::new();
     io::stdin().read_to_string(&mut input).unwrap();
-    let mut it = input.split_whitespace();
-    let t: usize = it.next().unwrap().parse().unwrap();
-    for _ in 0..t {
-        
-    }
+
+
+
 }
 `,
 };
@@ -106,6 +92,18 @@ interface OptimizeReview {
   optimizedCode: string;
 }
 
+interface StatementData {
+  problemId: string;
+  name: string;
+  timeLimit: string;
+  memoryLimit: string;
+  statement: string[];
+  inputSpec: string;
+  outputSpec: string;
+  samples: { input: string; output: string; note?: string }[];
+  source: "curated" | "ai-summary";
+}
+
 function parseCFProblemId(raw: string): { contestId: number; index: string; problemId: string } | null {
   const cleaned = raw.trim().toUpperCase();
   const urlMatch = cleaned.match(/CONTEST\/(\d+)\/PROBLEM\/([A-Z]\d?)/);
@@ -116,7 +114,7 @@ function parseCFProblemId(raw: string): { contestId: number; index: string; prob
       problemId: `${urlMatch[1]}${urlMatch[2]}`,
     };
   }
-  const shortMatch = cleaned.match(/^(\d{3,5})([A-Z]\d?)$/);
+  const shortMatch = cleaned.match(/^(\d{1,5})([A-Z]\d?)$/);
   if (shortMatch) {
     return {
       contestId: Number(shortMatch[1]),
@@ -163,6 +161,9 @@ function SolvedWorkspaceInner() {
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const [review, setReview] = useState<OptimizeReview | null>(null);
   const [copiedOptimized, setCopiedOptimized] = useState(false);
+  const [rightTab, setRightTab] = useState<"code" | "question">("code");
+  const [statement, setStatement] = useState<StatementData | null>(null);
+  const [loadingStatement, setLoadingStatement] = useState(false);
 
   // Load saved code snippets from localStorage
   useEffect(() => {
@@ -241,8 +242,9 @@ function SolvedWorkspaceInner() {
     }
   }, [searchParams, solvedList, solvedIdSet]);
 
-  // Sync editor content only when the selected problem ID actually changes
+  // Sync editor content & load inline statement when selected problem ID changes
   const selectedProblemId = selected?.problemId;
+  const selectedProblemName = selected?.name ?? "";
   useEffect(() => {
     if (!selectedProblemId) return;
     setCode(savedCodeMapRef.current[selectedProblemId] ?? "");
@@ -250,7 +252,30 @@ function SolvedWorkspaceInner() {
     setOptimizeError(null);
     setSubmitNotice(null);
     setVerdictNotice(null);
-  }, [selectedProblemId]);
+
+    let active = true;
+    setLoadingStatement(true);
+    setStatement(null);
+    fetch(
+      `/api/cf/statement?problemId=${encodeURIComponent(
+        selectedProblemId
+      )}&name=${encodeURIComponent(selectedProblemName)}`
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && !data.unavailable && Array.isArray(data.statement)) {
+          setStatement(data as StatementData);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingStatement(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedProblemId, selectedProblemName]);
 
   // Load saved code once localStorage snippets arrive (without clobbering typing)
   useEffect(() => {
@@ -287,7 +312,15 @@ function SolvedWorkspaceInner() {
       });
       const res = await fetch(`/api/cf/sync?${params.toString()}`);
       const data = await res.json();
-      if (res.ok && data.profile && data.analytics) {
+      if (!res.ok) {
+        setVerdictNotice(
+          profile.handle === "monodot_demo"
+            ? "You're viewing the Demo workspace — connect your real Codeforces handle to sync live solves."
+            : data.error || "Could not sync Codeforces right now."
+        );
+        return;
+      }
+      if (data.profile && data.analytics) {
         setVerifiedAccount(data.profile, data.analytics);
         if (selected) {
           const isNowSolved = (data.analytics.solvedProblemIds ?? []).includes(
@@ -622,6 +655,13 @@ function SolvedWorkspaceInner() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/solve/${encodeURIComponent(selected.problemId)}?name=${encodeURIComponent(selected.name)}${selected.rating ? `&rating=${selected.rating}` : ""}&from=solved`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full btn-white text-[12px] font-semibold"
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>Split Workspace</span>
+                  </Link>
                   <a
                     href={selected.problemUrl}
                     target="_blank"
@@ -645,12 +685,130 @@ function SolvedWorkspaceInner() {
                 </div>
               </div>
 
+              {/* Inline Question / Code Tabs */}
+              <div className="inline-flex p-1 rounded-xl bg-[#0e0e12] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setRightTab("code")}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
+                    rightTab === "code"
+                      ? "bg-[#fafafa] text-[#09090b]"
+                      : "text-[#a1a1aa] hover:text-[#fafafa]"
+                  }`}
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  <span>Code &amp; Optimize</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab("question")}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
+                    rightTab === "question"
+                      ? "bg-[#fafafa] text-[#09090b]"
+                      : "text-[#a1a1aa] hover:text-[#fafafa]"
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Question</span>
+                </button>
+              </div>
+
+              {rightTab === "question" ? (
+                <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
+                  {loadingStatement ? (
+                    <div className="space-y-2.5 animate-pulse">
+                      <div className="h-3.5 w-full rounded bg-white/[0.06]" />
+                      <div className="h-3.5 w-5/6 rounded bg-white/[0.06]" />
+                      <div className="h-20 w-full rounded-xl bg-white/[0.04] mt-3" />
+                    </div>
+                  ) : statement ? (
+                    <>
+                      <div className="flex items-center justify-between text-[11.5px] font-mono text-[#a1a1aa]">
+                        <span>
+                          {statement.timeLimit} · {statement.memoryLimit}
+                        </span>
+                        <a
+                          href={selected.problemUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#d4d4d8] hover:text-white inline-flex items-center gap-1"
+                        >
+                          <span>Official CF Statement</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                      <div className="space-y-3 text-[13.5px] leading-[22px] text-[#d4d4d8]">
+                        {statement.statement.map((p, i) => (
+                          <p key={i}>{p}</p>
+                        ))}
+                      </div>
+                      {statement.inputSpec && (
+                        <div className="space-y-1">
+                          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#fafafa]">
+                            Input
+                          </div>
+                          <p className="text-[13px] text-[#a1a1aa] leading-[20px]">
+                            {statement.inputSpec}
+                          </p>
+                        </div>
+                      )}
+                      {statement.outputSpec && (
+                        <div className="space-y-1">
+                          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#fafafa]">
+                            Output
+                          </div>
+                          <p className="text-[13px] text-[#a1a1aa] leading-[20px]">
+                            {statement.outputSpec}
+                          </p>
+                        </div>
+                      )}
+                      {statement.samples.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div className="rounded-xl bg-[#09090c] border border-white/[0.07] p-3">
+                            <div className="font-mono text-[10px] uppercase text-[#71717a] mb-1">
+                              Sample Input
+                            </div>
+                            <pre className="font-mono text-[12px] text-[#e4e4e7] whitespace-pre-wrap">
+                              {statement.samples[0].input}
+                            </pre>
+                          </div>
+                          <div className="rounded-xl bg-[#09090c] border border-white/[0.07] p-3">
+                            <div className="font-mono text-[10px] uppercase text-[#71717a] mb-1">
+                              Expected Output
+                            </div>
+                            <pre className="font-mono text-[12px] text-[#34d399] whitespace-pre-wrap">
+                              {statement.samples[0].output}
+                            </pre>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-[13px] text-[#a1a1aa]">
+                        Full statement for {selected.problemId} is behind Codeforces Cloudflare — open it directly on Codeforces or launch the Split Workspace.
+                      </p>
+                      <a
+                        href={selected.problemUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full btn-white text-[12.5px] font-semibold"
+                      >
+                        <span>Open on Codeforces</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
               {/* Editor Shell */}
               <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-white/[0.065] flex flex-wrap items-center justify-between gap-2 bg-[#0b0b0f]">
                   <div className="flex items-center gap-2">
                     <div className="relative inline-flex items-center">
                       <select
+                        data-custom-chevron="true"
                         value={language}
                         onChange={(e) =>
                           setLanguage(e.target.value as PreferredLanguage)
@@ -881,6 +1039,8 @@ function SolvedWorkspaceInner() {
                     />
                   </div>
                 </section>
+              )}
+                </>
               )}
             </div>
           )}

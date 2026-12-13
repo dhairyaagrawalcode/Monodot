@@ -2,27 +2,33 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import confetti from "canvas-confetti";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
   Bookmark,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   Eye,
+  FileText,
   Lightbulb,
   Loader2,
+  Minus,
   PartyPopper,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
   Sparkles,
+  Terminal,
   Timer,
   XCircle,
   Zap,
@@ -33,37 +39,26 @@ import { useArena } from "@/context/arena-context";
 import { PreferredLanguage } from "@/types/arena";
 
 const CODE_STORAGE_KEY = "monodot_saved_code_v1";
+const LANG_STORAGE_KEY = "monodot_saved_lang_v1";
 const NOTES_STORAGE_KEY = "monodot_problem_notes_v1";
 
 const STARTER_TEMPLATES: Record<PreferredLanguage, string> = {
   "C++20": `#include <bits/stdc++.h>
 using namespace std;
 
-void solve() {
-    int n;
-    cin >> n;
-    
-}
-
 int main() {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-    int t = 1;
-    cin >> t;
-    while (t--) solve();
+
+
+
     return 0;
 }
 `,
   "Python 3": `import sys
 input = sys.stdin.readline
 
-def solve():
-    n = int(input())
-    
 
-t = int(input())
-for _ in range(t):
-    solve()
 `,
   Java: `import java.io.*;
 import java.util.*;
@@ -71,12 +66,9 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
-        int t = Integer.parseInt(br.readLine().trim());
-        StringBuilder out = new StringBuilder();
-        while (t-- > 0) {
-            
-        }
-        System.out.print(out);
+
+
+
     }
 }
 `,
@@ -85,11 +77,9 @@ public class Main {
 fn main() {
     let mut input = String::new();
     io::stdin().read_to_string(&mut input).unwrap();
-    let mut it = input.split_whitespace();
-    let t: usize = it.next().unwrap().parse().unwrap();
-    for _ in 0..t {
-        
-    }
+
+
+
 }
 `,
 };
@@ -103,6 +93,18 @@ interface ProblemMeta {
   tags: string[];
   url: string;
   submitUrl: string;
+}
+
+interface StatementData {
+  problemId: string;
+  name: string;
+  timeLimit: string;
+  memoryLimit: string;
+  statement: string[];
+  inputSpec: string;
+  outputSpec: string;
+  samples: { input: string; output: string; note?: string }[];
+  source: "curated" | "ai-summary";
 }
 
 interface VerdictInfo {
@@ -128,14 +130,14 @@ interface OptimizeReview {
 function firePartyPopper() {
   const colors = ["#10b981", "#34d399", "#38bdf8", "#fbbf24", "#fb7185", "#fafafa"];
   confetti({
-    particleCount: 70,
+    particleCount: 75,
     angle: 60,
     spread: 62,
     origin: { x: 0.05, y: 0.85 },
     colors,
   });
   confetti({
-    particleCount: 70,
+    particleCount: 75,
     angle: 120,
     spread: 62,
     origin: { x: 0.95, y: 0.85 },
@@ -143,9 +145,9 @@ function firePartyPopper() {
   });
   window.setTimeout(() => {
     confetti({
-      particleCount: 85,
-      spread: 90,
-      origin: { x: 0.5, y: 0.55 },
+      particleCount: 90,
+      spread: 95,
+      origin: { x: 0.5, y: 0.52 },
       colors,
     });
   }, 220);
@@ -215,6 +217,7 @@ function buildHints(tags: string[]): [string, string, string] {
 }
 
 function SolveWorkspaceInner() {
+  const router = useRouter();
   const params = useParams<{ problemId: string }>();
   const searchParams = useSearchParams();
   const {
@@ -227,38 +230,52 @@ function SolveWorkspaceInner() {
   } = useArena();
 
   const rawId = String(params?.problemId || "").toUpperCase();
-  const parsedMatch = rawId.match(/^(\d{3,5})([A-Z]\d?)$/);
+  const parsedMatch = rawId.match(/^(\d{1,5})([A-Z]\d?)$/);
   const fallbackContestId = parsedMatch ? Number(parsedMatch[1]) : 0;
   const fallbackIndex = parsedMatch ? parsedMatch[2] : "A";
+  const queryName = searchParams.get("name") || "";
 
   const [meta, setMeta] = useState<ProblemMeta>({
     problemId: rawId,
     contestId: fallbackContestId,
     index: fallbackIndex,
-    name: searchParams.get("name") || `Codeforces ${rawId}`,
+    name: queryName || `Codeforces ${rawId}`,
     rating: Number(searchParams.get("rating") || "0") || undefined,
     tags: [],
     url: `https://codeforces.com/contest/${fallbackContestId}/problem/${fallbackIndex}`,
     submitUrl: `https://codeforces.com/contest/${fallbackContestId}/submit?problemIndex=${fallbackIndex}`,
   });
 
+  const [statement, setStatement] = useState<StatementData | null>(null);
+  const [loadingStatement, setLoadingStatement] = useState(true);
+  const [leftTab, setLeftTab] = useState<"description" | "hints" | "notes">(
+    "description"
+  );
+
   const [language, setLanguage] = useState<PreferredLanguage>(
     settings.preferredLanguage || "C++20"
   );
+  const [fontSize, setFontSize] = useState(13);
   const [code, setCode] = useState("");
   const [notes, setNotes] = useState("");
   const [tagsRevealed, setTagsRevealed] = useState(false);
-  const [hintLevel, setHintLevel] = useState(0);
+  const [hintLevel, setHintLevel] = useState(1);
   const [timerRunning, setTimerRunning] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedSampleIdx, setCopiedSampleIdx] = useState<number | null>(null);
+
+  // Bottom IDE drawer
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [consoleTab, setConsoleTab] = useState<"samples" | "verdict" | "review">(
+    "samples"
+  );
 
   // Live submission & verdict state
   const [watchingVerdict, setWatchingVerdict] = useState(false);
   const [verdictInfo, setVerdictInfo] = useState<VerdictInfo | null>(null);
   const [submitBanner, setSubmitBanner] = useState<string | null>(null);
   const [celebrated, setCelebrated] = useState(false);
-  const watchStartEpochRef = useRef<number>(0);
   const pollTimerRef = useRef<number | null>(null);
 
   // Optimize It state
@@ -272,10 +289,12 @@ function SolveWorkspaceInner() {
     [analytics.solvedProblemIds, rawId]
   );
 
-  // Load real problem metadata from official CF problemset cache
+  // Load real problem metadata & full problem statement in parallel
   useEffect(() => {
     if (!rawId) return;
     let active = true;
+    setLoadingStatement(true);
+
     fetch(`/api/cf/problem?problemId=${encodeURIComponent(rawId)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -292,27 +311,61 @@ function SolveWorkspaceInner() {
         }
       })
       .catch(() => {});
+
+    fetch(
+      `/api/cf/statement?problemId=${encodeURIComponent(rawId)}&name=${encodeURIComponent(
+        queryName
+      )}`
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && !data.unavailable && Array.isArray(data.statement)) {
+          setStatement(data as StatementData);
+        } else if (active) {
+          setStatement(null);
+        }
+      })
+      .catch(() => {
+        if (active) setStatement(null);
+      })
+      .finally(() => {
+        if (active) setLoadingStatement(false);
+      });
+
     return () => {
       active = false;
     };
-  }, [rawId]);
+  }, [rawId, queryName]);
 
-  // Load saved code & notes from localStorage
+  // Load saved language, code (or auto-insert starter template), and notes
   useEffect(() => {
     if (!rawId) return;
     try {
+      const langRaw = localStorage.getItem(LANG_STORAGE_KEY);
+      const langMap = langRaw
+        ? (JSON.parse(langRaw) as Record<string, PreferredLanguage>)
+        : {};
+      const resolvedLang: PreferredLanguage =
+        langMap[rawId] || settings.preferredLanguage || "C++20";
+      setLanguage(resolvedLang);
+
       const codeRaw = localStorage.getItem(CODE_STORAGE_KEY);
-      if (codeRaw) {
-        const map = JSON.parse(codeRaw) as Record<string, string>;
-        if (map[rawId]) setCode(map[rawId]);
+      const map = codeRaw ? (JSON.parse(codeRaw) as Record<string, string>) : {};
+      if (map[rawId] && map[rawId].trim().length > 0) {
+        setCode(map[rawId]);
+      } else {
+        setCode(STARTER_TEMPLATES[resolvedLang]);
       }
+
       const notesRaw = localStorage.getItem(NOTES_STORAGE_KEY);
       if (notesRaw) {
-        const map = JSON.parse(notesRaw) as Record<string, string>;
-        if (map[rawId]) setNotes(map[rawId]);
+        const nMap = JSON.parse(notesRaw) as Record<string, string>;
+        if (nMap[rawId]) setNotes(nMap[rawId]);
       }
-    } catch {}
-  }, [rawId]);
+    } catch {
+      setCode(STARTER_TEMPLATES[settings.preferredLanguage || "C++20"]);
+    }
+  }, [rawId, settings.preferredLanguage]);
 
   // Stopwatch
   useEffect(() => {
@@ -321,7 +374,7 @@ function SolveWorkspaceInner() {
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
-  // Cleanup verdict poller on unmount
+  // Cleanup verdict poller
   useEffect(() => {
     return () => {
       if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
@@ -336,6 +389,22 @@ function SolveWorkspaceInner() {
       map[rawId] = next;
       localStorage.setItem(CODE_STORAGE_KEY, JSON.stringify(map));
     } catch {}
+  };
+
+  const handleLanguageChange = (nextLang: PreferredLanguage) => {
+    const wasDefaultTemplate = Object.values(STARTER_TEMPLATES).some(
+      (tpl) => tpl.trim() === code.trim()
+    );
+    setLanguage(nextLang);
+    try {
+      const raw = localStorage.getItem(LANG_STORAGE_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, PreferredLanguage>) : {};
+      map[rawId] = nextLang;
+      localStorage.setItem(LANG_STORAGE_KEY, JSON.stringify(map));
+    } catch {}
+    if (!code.trim() || wasDefaultTemplate) {
+      handleCodeChange(STARTER_TEMPLATES[nextLang]);
+    }
   };
 
   const handleNotesChange = (next: string) => {
@@ -380,6 +449,8 @@ function SolveWorkspaceInner() {
           submissionUrl: data.submissionUrl ?? meta.url,
         };
         setVerdictInfo(info);
+        setConsoleOpen(true);
+        setConsoleTab("verdict");
 
         if (!info.isTesting) {
           stopWatching();
@@ -391,9 +462,7 @@ function SolveWorkspaceInner() {
             void syncCodeforcesNow();
           }
         }
-      } catch {
-        // retry on next tick
-      }
+      } catch {}
     },
     [profile.handle, rawId, meta.url, stopWatching, syncCodeforcesNow]
   );
@@ -407,10 +476,11 @@ function SolveWorkspaceInner() {
 
     window.open(meta.submitUrl, "_blank", "noopener,noreferrer");
     const startedAtSec = Math.floor(Date.now() / 1000);
-    watchStartEpochRef.current = startedAtSec;
     setVerdictInfo(null);
     setCelebrated(false);
     setWatchingVerdict(true);
+    setConsoleOpen(true);
+    setConsoleTab("verdict");
     setSubmitBanner(
       "Code copied & Codeforces Submit opened — paste and submit there. Watching live for your verdict..."
     );
@@ -432,6 +502,8 @@ function SolveWorkspaceInner() {
 
   const handleManualCheckVerdict = async () => {
     setWatchingVerdict(true);
+    setConsoleOpen(true);
+    setConsoleTab("verdict");
     await checkVerdictOnce(0);
     setWatchingVerdict(false);
   };
@@ -441,6 +513,8 @@ function SolveWorkspaceInner() {
     setOptimizing(true);
     setOptimizeError(null);
     setReview(null);
+    setConsoleOpen(true);
+    setConsoleTab("review");
     try {
       const res = await fetch("/api/optimize", {
         method: "POST",
@@ -470,20 +544,50 @@ function SolveWorkspaceInner() {
     }
   };
 
-  const showTags = !settings.spoilerShield || alreadySolved || tagsRevealed || celebrated;
+  const showTags =
+    !settings.spoilerShield || alreadySolved || tagsRevealed || celebrated;
   const hints = useMemo(() => buildHints(meta.tags), [meta.tags]);
   const hintTitles = ["1. Where to start", "2. Key idea", "3. Watch out for"];
   const saved = isBookmarked(meta.problemId);
 
+  const fromParam = searchParams.get("from") || "";
+  const backLabel =
+    fromParam === "roadmap"
+      ? "Roadmap"
+      : fromParam === "bookmarks"
+        ? "Bookmarks"
+        : fromParam === "solved"
+          ? "Solved"
+          : fromParam === "coach"
+            ? "Today"
+            : "Back";
+  const backFallbackHref =
+    fromParam === "roadmap"
+      ? "/roadmap"
+      : fromParam === "bookmarks"
+        ? "/upsolve"
+        : fromParam === "solved"
+          ? "/solved"
+          : "/coach";
+
+  const handleGoBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push(backFallbackHref);
+    }
+  };
+
   const topBarLeft = (
     <div className="flex items-center gap-2.5 min-w-0">
-      <Link
-        href="/coach"
-        className="inline-flex items-center gap-1.5 text-[12.5px] text-[#a1a1aa] hover:text-[#fafafa] transition-colors shrink-0"
+      <button
+        type="button"
+        onClick={handleGoBack}
+        className="inline-flex items-center gap-1.5 text-[12.5px] text-[#a1a1aa] hover:text-[#fafafa] transition-colors shrink-0 cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
-        <span>Today</span>
-      </Link>
+        <span>{backLabel}</span>
+      </button>
       <span className="text-white/15">·</span>
       <span className="text-[14px] font-semibold text-[#fafafa] truncate">
         {meta.name}
@@ -554,300 +658,644 @@ function SolveWorkspaceInner() {
   return (
     <AppShell topBarLeft={topBarLeft} topBarRight={topBarRight}>
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-        {/* LEFT PANE: Problem Statement, Metadata & 3-Step Hints */}
-        <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-white/[0.065] overflow-y-auto p-5 space-y-5">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[20px] font-semibold text-[#fafafa] tracking-[-0.02em]">
-                {meta.name}
-              </h1>
-              <span className="font-mono text-[12px] px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] text-[#a1a1aa]">
-                {meta.problemId}
-              </span>
+        {/* ================================================================
+            LEFT PANE: Full Inline Problem Statement + Hints + Scratchpad
+        ================================================================ */}
+        <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-white/[0.07] flex flex-col min-h-0 bg-[#08080b]">
+          {/* Left Pane Tabs */}
+          <div className="shrink-0 h-11 px-4 border-b border-white/[0.065] flex items-center justify-between gap-2 bg-[#0b0b0f]">
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: "description", label: "Description", icon: BookOpen },
+                  { id: "hints", label: `Hints (${hintLevel}/3)`, icon: Lightbulb },
+                  { id: "notes", label: "Notes", icon: FileText },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = leftTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLeftTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-white/[0.09] text-[#fafafa]"
+                        : "text-[#71717a] hover:text-[#d4d4d8]"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-[12px]">
-              {showTags ? (
-                <>
-                  {meta.rating && (
-                    <span className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] font-mono text-[#e4e4e7]">
-                      Rating {meta.rating}
+            <a
+              href={meta.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open official Codeforces statement"
+              className="inline-flex items-center gap-1 text-[11.5px] text-[#71717a] hover:text-[#fafafa] transition-colors"
+            >
+              <span>CF</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+
+          {/* Left Pane Body */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            {leftTab === "description" && (
+              <>
+                {/* Problem Header */}
+                <div className="space-y-2.5 pb-4 border-b border-white/[0.065]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-[20px] font-semibold text-[#fafafa] tracking-[-0.02em]">
+                      {meta.name}
+                    </h1>
+                    <span className="font-mono text-[12px] px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] text-[#a1a1aa]">
+                      {meta.problemId}
                     </span>
-                  )}
-                  {meta.tags.map((t) => (
-                    <span
-                      key={t}
-                      className="px-2 py-0.5 rounded-md bg-white/[0.03] border border-white/[0.07] text-[#a1a1aa]"
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                    {meta.rating && (
+                      <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.09] font-mono text-[#e4e4e7]">
+                        Rating {meta.rating}
+                      </span>
+                    )}
+                    {statement && (
+                      <span className="px-2 py-0.5 rounded-md bg-white/[0.03] border border-white/[0.07] font-mono text-[#a1a1aa]">
+                        {statement.timeLimit} · {statement.memoryLimit}
+                      </span>
+                    )}
+                    {meta.contestId > 0 && (
+                      <span className="font-mono text-[#71717a]">
+                        Contest #{meta.contestId} · {meta.index}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {showTags ? (
+                      meta.tags.map((t) => (
+                        <span
+                          key={t}
+                          className="px-2 py-0.5 rounded bg-white/[0.03] border border-white/[0.07] text-[11px] text-[#a1a1aa]"
+                        >
+                          {t}
+                        </span>
+                      ))
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setTagsRevealed(true)}
+                        className="inline-flex items-center gap-1.5 text-[11.5px] text-[#71717a] hover:text-[#fafafa] cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Show tags</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Inline Problem Statement */}
+                {loadingStatement ? (
+                  <div className="space-y-3 animate-pulse">
+                    <div className="h-3.5 w-full rounded bg-white/[0.06]" />
+                    <div className="h-3.5 w-11/12 rounded bg-white/[0.06]" />
+                    <div className="h-3.5 w-4/5 rounded bg-white/[0.06]" />
+                    <div className="h-24 w-full rounded-xl bg-white/[0.04] mt-4" />
+                  </div>
+                ) : statement ? (
+                  <div className="space-y-5">
+                    <div className="space-y-3 text-[13.5px] leading-[22px] text-[#d4d4d8]">
+                      {statement.statement.map((para, i) => (
+                        <p key={i}>{para}</p>
+                      ))}
+                    </div>
+
+                    {statement.inputSpec && (
+                      <div className="space-y-1.5">
+                        <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#fafafa]">
+                          Input
+                        </h3>
+                        <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
+                          {statement.inputSpec}
+                        </p>
+                      </div>
+                    )}
+
+                    {statement.outputSpec && (
+                      <div className="space-y-1.5">
+                        <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#fafafa]">
+                          Output
+                        </h3>
+                        <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
+                          {statement.outputSpec}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Sample Test Cases */}
+                    {statement.samples.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#fafafa]">
+                          Examples
+                        </h3>
+                        {statement.samples.map((s, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-xl bg-[#0e0e12] border border-white/[0.08] overflow-hidden"
+                          >
+                            <div className="px-3.5 py-2 border-b border-white/[0.06] flex items-center justify-between bg-[#0b0b0f]">
+                              <span className="font-mono text-[11px] text-[#a1a1aa]">
+                                Example {idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(s.input);
+                                  setCopiedSampleIdx(idx);
+                                  setTimeout(() => setCopiedSampleIdx(null), 1500);
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] text-[#a1a1aa] hover:text-[#fafafa] cursor-pointer"
+                              >
+                                {copiedSampleIdx === idx ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-[#34d399]" />
+                                    <span className="text-[#34d399]">Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Copy Input</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06]">
+                              <div className="p-3">
+                                <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717a] mb-1">
+                                  Input
+                                </div>
+                                <pre className="font-mono text-[12px] leading-[18px] text-[#e4e4e7] whitespace-pre-wrap">
+                                  {s.input}
+                                </pre>
+                              </div>
+                              <div className="p-3">
+                                <div className="font-mono text-[10px] uppercase tracking-wider text-[#71717a] mb-1">
+                                  Output
+                                </div>
+                                <pre className="font-mono text-[12px] leading-[18px] text-[#34d399] whitespace-pre-wrap">
+                                  {s.output}
+                                </pre>
+                              </div>
+                            </div>
+                            {s.note && (
+                              <div className="px-3.5 py-2.5 border-t border-white/[0.06] text-[12px] text-[#a1a1aa] bg-white/[0.015]">
+                                <strong className="text-[#d4d4d8] font-medium">
+                                  Note:{" "}
+                                </strong>
+                                {s.note}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="pt-2 flex items-center justify-between text-[11.5px] text-[#71717a] border-t border-white/[0.06]">
+                      <span>
+                        {statement.source === "ai-summary"
+                          ? "AI-formatted summary — verify exact edge cases on CF"
+                          : "Curated problem statement"}
+                      </span>
+                      <a
+                        href={meta.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[#d4d4d8] hover:text-white"
+                      >
+                        <span>Open on CF</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-[#0e0e12] border border-white/[0.08] p-4 space-y-3">
+                    <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
+                      This is a very recent Codeforces problem whose full statement is behind Cloudflare. Open the official statement on Codeforces to read the exact constraints and samples, then code and submit right here.
+                    </p>
+                    <a
+                      href={meta.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        if (elapsedSec === 0) setTimerRunning(true);
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl btn-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
                     >
-                      {t}
-                    </span>
-                  ))}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setTagsRevealed(true)}
-                  className="inline-flex items-center gap-1.5 text-[12px] text-[#71717a] hover:text-[#fafafa] transition-colors cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Show rating &amp; tags</span>
-                </button>
-              )}
-            </div>
+                      <span>Open Full Statement on Codeforces</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
+              </>
+            )}
 
-            <div className="rounded-xl bg-[#0e0e12] border border-white/[0.08] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-medium text-[#fafafa]">
-                  Problem Statement
-                </span>
-                <span className="font-mono text-[11px] text-[#71717a]">
-                  Contest #{meta.contestId} · {meta.index}
-                </span>
-              </div>
-              <p className="text-[12.5px] leading-[19px] text-[#a1a1aa]">
-                Codeforces protects full problem statements behind Cloudflare, so open the official statement side-by-side — then write and submit your code right here.
-              </p>
-              <a
-                href={meta.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  if (elapsedSec === 0) setTimerRunning(true);
-                }}
-                className="w-full py-2.5 px-4 rounded-xl btn-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
-              >
-                <span>Open Full Statement on Codeforces</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-          {/* Scratchpad / Pasted Statement & Sample Cases */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[12px] font-medium text-[#a1a1aa]">
-                Statement / Constraints / Scratchpad
-              </label>
-              <span className="font-mono text-[10.5px] text-[#52525b]">
-                Auto-saved
-              </span>
-            </div>
-            <textarea
-              value={notes}
-              onChange={(e) => handleNotesChange(e.target.value)}
-              rows={7}
-              placeholder="Paste the problem statement, constraints (N ≤ 2e5), sample input/output, or your approach notes here..."
-              className="w-full rounded-xl bg-[#0b0b0f] border border-white/[0.08] focus:border-white/25 p-3.5 text-[12.5px] leading-[20px] text-[#e4e4e7] placeholder:text-[#52525b] focus:outline-none resize-y"
-            />
-          </div>
-
-          {/* 3-Step Non-Spoiler Hints */}
-          <div className="rounded-xl bg-[#0e0e12] border border-white/[0.08] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#fafafa]">
-                <Lightbulb className="w-4 h-4 text-[#fbbf24]" />
-                <span>Step-by-Step Hints</span>
-              </div>
-              <span className="font-mono text-[11px] text-[#71717a]">
-                {hintLevel} / 3
-              </span>
-            </div>
-
-            {hintLevel > 0 && (
-              <div className="space-y-2">
+            {leftTab === "hints" && (
+              <div className="space-y-3">
+                <div className="text-[12.5px] text-[#a1a1aa]">
+                  Progressive non-spoiler hints for{" "}
+                  <strong className="text-[#fafafa]">{meta.name}</strong>:
+                </div>
                 {hints.slice(0, hintLevel).map((h, i) => (
                   <div
                     key={i}
-                    className="rounded-lg bg-[#09090c] border border-white/[0.07] px-3 py-2.5"
+                    className="rounded-xl bg-[#0e0e12] border border-white/[0.08] p-4"
                   >
-                    <div className="text-[11.5px] font-semibold text-[#fafafa] mb-0.5">
+                    <div className="text-[12px] font-semibold text-[#fafafa] mb-1">
                       {hintTitles[i]}
                     </div>
-                    <p className="text-[12px] leading-[18px] text-[#a1a1aa]">
-                      {h}
-                    </p>
+                    <p className="text-[13px] leading-[20px] text-[#a1a1aa]">{h}</p>
                   </div>
                 ))}
+                {hintLevel < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setHintLevel((l) => Math.min(3, l + 1))}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[12.5px] font-medium text-[#fafafa] cursor-pointer"
+                  >
+                    Reveal Hint {hintLevel + 1} of 3
+                  </button>
+                )}
               </div>
             )}
 
-            {hintLevel < 3 && (
-              <button
-                type="button"
-                onClick={() => setHintLevel((l) => Math.min(3, l + 1))}
-                className="w-full py-2 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-[12px] font-medium text-[#fafafa] transition-colors cursor-pointer"
-              >
-                Reveal Hint {hintLevel + 1}
-              </button>
+            {leftTab === "notes" && (
+              <div className="space-y-2 h-full flex flex-col">
+                <div className="flex items-center justify-between text-[12px] text-[#71717a]">
+                  <span>Personal scratchpad &amp; dry-run notes</span>
+                  <span className="font-mono text-[10.5px]">Auto-saved</span>
+                </div>
+                <textarea
+                  value={notes}
+                  onChange={(e) => handleNotesChange(e.target.value)}
+                  rows={16}
+                  placeholder="Jot down observations, edge cases, complexity math, or custom test cases..."
+                  className="flex-1 w-full rounded-xl bg-[#0e0e12] border border-white/[0.08] focus:border-white/25 p-3.5 font-mono text-[12.5px] leading-[20px] text-[#e4e4e7] placeholder:text-[#52525b] focus:outline-none resize-none"
+                />
+              </div>
             )}
           </div>
         </div>
 
-        {/* RIGHT PANE: CodeMirror 6 IDE + Submit + Live Verdict + Party Popper */}
-        <div className="lg:col-span-7 flex flex-col min-h-0 overflow-y-auto p-5 space-y-4">
-          {/* Accepted Party Popper Celebration Card */}
-          {celebrated && verdictInfo?.isAccepted && (
-            <motion.div
-              initial={{ opacity: 0, y: -8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="rounded-2xl bg-[#10b981]/[0.1] border border-[#10b981]/35 p-4 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#10b981]/20 border border-[#10b981]/35 flex items-center justify-center shrink-0">
-                  <PartyPopper className="w-5 h-5 text-[#34d399]" />
-                </div>
-                <div>
-                  <div className="text-[14.5px] font-semibold text-[#fafafa]">
-                    Accepted on Codeforces!
-                  </div>
-                  <div className="font-mono text-[11.5px] text-[#a1a1aa] mt-0.5">
-                    {verdictInfo.runtimeMs}ms · {formatMemory(verdictInfo.memoryKb)} ·{" "}
-                    {verdictInfo.language || language}
-                  </div>
-                </div>
+        {/* ================================================================
+            RIGHT PANE: Full-Height CodeMirror 6 IDE + Console + Party Popper
+        ================================================================ */}
+        <div className="lg:col-span-7 flex flex-col min-h-0 bg-[#09090c]">
+          {/* IDE Top Toolbar */}
+          <div className="shrink-0 h-11 px-4 border-b border-white/[0.065] bg-[#0b0b0f] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="relative inline-flex items-center">
+                <select
+                  data-custom-chevron="true"
+                  value={language}
+                  onChange={(e) =>
+                    handleLanguageChange(e.target.value as PreferredLanguage)
+                  }
+                  aria-label="Language"
+                  className="appearance-none rounded-lg bg-[#141418] border border-white/[0.1] hover:border-white/[0.2] pl-3 pr-8 py-1 text-[12px] text-[#fafafa] focus:outline-none cursor-pointer transition-colors"
+                >
+                  <option value="C++20">C++20</option>
+                  <option value="Python 3">Python 3</option>
+                  <option value="Java">Java</option>
+                  <option value="Rust">Rust</option>
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#a1a1aa] pointer-events-none absolute right-2.5" />
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => firePartyPopper()}
-                  className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-[12px] text-[#fafafa] cursor-pointer"
-                >
-                  🎉 Replay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleOptimize()}
-                  disabled={optimizing || code.trim().length < 10}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-white text-[12px] font-semibold cursor-pointer disabled:opacity-40"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Optimize It</span>
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Non-AC Verdict Banner */}
-          {verdictInfo && !verdictInfo.isAccepted && !verdictInfo.isTesting && (
-            <div className="rounded-xl bg-[#f43f5e]/10 border border-[#f43f5e]/30 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-              <div className="flex items-center gap-2 text-[#fb7185] font-medium">
-                <XCircle className="w-4 h-4 shrink-0" />
-                <span>
-                  {formatVerdictLabel(verdictInfo.verdict)} (passed{" "}
-                  {verdictInfo.passedTestCount} tests)
-                </span>
-              </div>
-              <a
-                href={verdictInfo.submissionUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[12px] text-[#fafafa] hover:underline inline-flex items-center gap-1"
+              <button
+                type="button"
+                onClick={() => handleCodeChange(STARTER_TEMPLATES[language])}
+                className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11.5px] text-[#a1a1aa] hover:text-[#fafafa] transition-colors cursor-pointer"
               >
-                <span>Inspect on CF</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
+                Reset Template
+              </button>
             </div>
-          )}
 
-          {/* Code Editor Card */}
-          <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] overflow-hidden flex flex-col">
-            {/* Toolbar */}
-            <div className="px-4 py-2.5 border-b border-white/[0.065] bg-[#0b0b0f] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={language}
-                    onChange={(e) =>
-                      setLanguage(e.target.value as PreferredLanguage)
-                    }
-                    aria-label="Language"
-                    className="appearance-none rounded-lg bg-[#141418] border border-white/[0.1] hover:border-white/[0.2] pl-3 pr-8 py-1 text-[12px] text-[#fafafa] focus:outline-none cursor-pointer transition-colors"
-                  >
-                    <option value="C++20">C++20</option>
-                    <option value="Python 3">Python 3</option>
-                    <option value="Java">Java</option>
-                    <option value="Rust">Rust</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#a1a1aa] pointer-events-none absolute right-2.5" />
-                </div>
-
+            <div className="flex items-center gap-2">
+              {/* Font size stepper */}
+              <div className="hidden sm:inline-flex items-center rounded-lg bg-white/[0.03] border border-white/[0.08] overflow-hidden">
                 <button
                   type="button"
-                  onClick={() => handleCodeChange(STARTER_TEMPLATES[language])}
-                  className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11.5px] text-[#a1a1aa] hover:text-[#fafafa] transition-colors cursor-pointer"
+                  onClick={() => setFontSize((s) => Math.max(11, s - 1))}
+                  aria-label="Decrease font size"
+                  className="px-2 py-1 text-[#a1a1aa] hover:text-[#fafafa] hover:bg-white/[0.06] cursor-pointer"
                 >
-                  Insert Template
+                  <Minus className="w-3 h-3" />
                 </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-[#52525b]">
-                  {code ? `${code.split("\n").length} lines · Auto-saved` : "Auto-saved"}
+                <span className="px-1.5 font-mono text-[10.5px] text-[#a1a1aa] tabular-nums">
+                  {fontSize}px
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!code.trim()) return;
-                    void navigator.clipboard.writeText(code);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  }}
-                  disabled={!code.trim()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11.5px] text-[#a1a1aa] hover:text-[#fafafa] cursor-pointer disabled:opacity-40"
+                  onClick={() => setFontSize((s) => Math.min(18, s + 1))}
+                  aria-label="Increase font size"
+                  className="px-2 py-1 text-[#a1a1aa] hover:text-[#fafafa] hover:bg-white/[0.06] cursor-pointer"
                 >
-                  {copied ? (
-                    <>
-                      <Check className="w-3 h-3 text-[#34d399]" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>Copy</span>
-                    </>
-                  )}
+                  <Plus className="w-3 h-3" />
                 </button>
               </div>
-            </div>
 
+              <span className="hidden md:inline font-mono text-[11px] text-[#52525b]">
+                {code.split("\n").length} lines · Auto-saved
+              </span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!code.trim()) return;
+                  void navigator.clipboard.writeText(code);
+                  setCopiedCode(true);
+                  setTimeout(() => setCopiedCode(false), 1500);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11.5px] text-[#a1a1aa] hover:text-[#fafafa] cursor-pointer"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="w-3 h-3 text-[#34d399]" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Full-Height CodeMirror 6 Editor */}
+          <div className="flex-1 min-h-0 overflow-hidden">
             <MonodotCodeEditor
               value={code}
               language={language}
               onChange={handleCodeChange}
-              minHeight="380px"
-              maxHeight="540px"
-              placeholder={`Write your ${language} solution for ${meta.problemId} here, then click Submit...`}
+              height="100%"
+              fontSize={fontSize}
+              placeholder={`Write your ${language} solution for ${meta.problemId} here...`}
             />
+          </div>
 
-            {/* Bottom Submit & Verdict Bar */}
-            <div className="px-4 py-3 border-t border-white/[0.065] bg-[#0b0b0f] flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
+          {/* Collapsible Bottom Console Drawer (Samples / Verdict / AI Review) */}
+          {consoleOpen && (
+            <div className="shrink-0 max-h-[260px] border-t border-white/[0.08] bg-[#0b0b0f] flex flex-col overflow-hidden">
+              <div className="px-4 py-2 border-b border-white/[0.06] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: "verdict", label: "Verdict" },
+                      { id: "samples", label: "Sample Cases" },
+                      { id: "review", label: "AI Optimize" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setConsoleTab(t.id)}
+                      className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium cursor-pointer transition-colors ${
+                        consoleTab === t.id
+                          ? "bg-white/[0.09] text-[#fafafa]"
+                          : "text-[#71717a] hover:text-[#d4d4d8]"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  onClick={() => void handleSubmitToCF()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full btn-white text-[12.5px] font-semibold cursor-pointer"
+                  onClick={() => setConsoleOpen(false)}
+                  aria-label="Collapse console"
+                  className="text-[#71717a] hover:text-[#fafafa] p-1 cursor-pointer"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Submit</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleOptimize()}
-                  disabled={optimizing || code.trim().length < 10}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full btn-subtle text-[12.5px] font-medium cursor-pointer disabled:opacity-40"
-                >
-                  {optimizing ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5" />
-                  )}
-                  <span>{optimizing ? "Optimizing..." : "Optimize It"}</span>
+                  <ChevronDown className="w-4 h-4" />
                 </button>
               </div>
 
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {consoleTab === "verdict" && (
+                  <>
+                    {celebrated && verdictInfo?.isAccepted ? (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="rounded-xl bg-[#10b981]/[0.1] border border-[#10b981]/35 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-[#10b981]/20 border border-[#10b981]/35 flex items-center justify-center">
+                            <PartyPopper className="w-4 h-4 text-[#34d399]" />
+                          </div>
+                          <div>
+                            <div className="text-[14px] font-semibold text-[#fafafa]">
+                              Accepted on Codeforces!
+                            </div>
+                            <div className="font-mono text-[11.5px] text-[#a1a1aa]">
+                              {verdictInfo.runtimeMs}ms ·{" "}
+                              {formatMemory(verdictInfo.memoryKb)} ·{" "}
+                              {verdictInfo.language || language}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => firePartyPopper()}
+                            className="px-3 py-1 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[12px] text-[#fafafa] cursor-pointer"
+                          >
+                            🎉 Replay
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleOptimize()}
+                            className="px-3 py-1 rounded-full btn-white text-[12px] font-semibold cursor-pointer"
+                          >
+                            Optimize It
+                          </button>
+                        </div>
+                      </motion.div>
+                    ) : verdictInfo && !verdictInfo.isTesting ? (
+                      <div className="rounded-xl bg-[#f43f5e]/10 border border-[#f43f5e]/30 px-4 py-3 flex items-center justify-between gap-2 text-[12.5px]">
+                        <div className="flex items-center gap-2 text-[#fb7185] font-medium">
+                          <XCircle className="w-4 h-4 shrink-0" />
+                          <span>
+                            {formatVerdictLabel(verdictInfo.verdict)} (passed{" "}
+                            {verdictInfo.passedTestCount} tests)
+                          </span>
+                        </div>
+                        <a
+                          href={verdictInfo.submissionUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[12px] text-[#fafafa] hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>Inspect on CF</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    ) : submitBanner ? (
+                      <div className="rounded-xl bg-white/[0.03] border border-white/[0.09] px-4 py-3 flex items-center justify-between gap-3 text-[12.5px] text-[#d4d4d8]">
+                        <div className="flex items-center gap-2">
+                          {watchingVerdict && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#34d399] shrink-0" />
+                          )}
+                          <span>{submitBanner}</span>
+                        </div>
+                        {watchingVerdict && (
+                          <button
+                            type="button"
+                            onClick={stopWatching}
+                            className="text-[11.5px] text-[#71717a] hover:text-[#fafafa] cursor-pointer"
+                          >
+                            Stop
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[12.5px] text-[#71717a]">
+                        Click <strong className="text-[#fafafa]">Submit</strong> to copy your code, open Codeforces Submit, and watch for your live verdict + party popper celebration.
+                      </p>
+                    )}
+                  </>
+                )}
+
+                {consoleTab === "samples" && (
+                  <>
+                    {statement && statement.samples.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="rounded-lg bg-[#09090c] border border-white/[0.07] p-3">
+                          <div className="font-mono text-[10px] uppercase text-[#71717a] mb-1">
+                            Sample Input
+                          </div>
+                          <pre className="font-mono text-[12px] text-[#e4e4e7] whitespace-pre-wrap">
+                            {statement.samples[0].input}
+                          </pre>
+                        </div>
+                        <div className="rounded-lg bg-[#09090c] border border-white/[0.07] p-3">
+                          <div className="font-mono text-[10px] uppercase text-[#71717a] mb-1">
+                            Expected Output
+                          </div>
+                          <pre className="font-mono text-[12px] text-[#34d399] whitespace-pre-wrap">
+                            {statement.samples[0].output}
+                          </pre>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[12.5px] text-[#71717a]">
+                        No inline sample cases loaded for this problem — view samples on Codeforces.
+                      </p>
+                    )}
+                  </>
+                )}
+
+                {consoleTab === "review" && (
+                  <>
+                    {optimizing ? (
+                      <div className="flex items-center gap-2 text-[12.5px] text-[#d4d4d8]">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Analyzing time &amp; space complexity with Gemini...</span>
+                      </div>
+                    ) : optimizeError ? (
+                      <div className="text-[12.5px] text-[#fb7185]">{optimizeError}</div>
+                    ) : review ? (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-[12px] font-mono">
+                            <span className="text-[#a1a1aa]">{review.currentComplexity}</span>
+                            <span className="text-[#52525b]">→</span>
+                            <span className="text-[#34d399]">{review.optimizedComplexity}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCodeChange(review.optimizedCode)}
+                              className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-[11.5px] text-[#fafafa] cursor-pointer"
+                            >
+                              Apply to Editor
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard.writeText(review.optimizedCode);
+                                setCopiedOpt(true);
+                                setTimeout(() => setCopiedOpt(false), 1500);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white/[0.05] text-[11.5px] text-[#d4d4d8] cursor-pointer"
+                            >
+                              {copiedOpt ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-[12.5px] text-[#d4d4d8] leading-[19px]">
+                          {review.summary}
+                        </p>
+                        <MonodotCodeEditor
+                          value={review.optimizedCode}
+                          language={language}
+                          readOnly
+                          minHeight="120px"
+                          maxHeight="200px"
+                          fontSize={12}
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-[12.5px] text-[#71717a]">
+                        Click <strong className="text-[#fafafa]">Optimize It</strong> to review complexity and get a cleaner, faster implementation.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Sticky Bottom Action Bar */}
+          <div className="shrink-0 px-4 py-2.5 border-t border-white/[0.07] bg-[#0b0b0f] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConsoleOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[12px] text-[#a1a1aa] hover:text-[#fafafa] cursor-pointer"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>Console</span>
+                {consoleOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleOptimize()}
+                disabled={optimizing || code.trim().length < 10}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-40"
+              >
+                {optimizing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>{optimizing ? "Optimizing..." : "Optimize It"}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => void handleManualCheckVerdict()}
@@ -858,122 +1306,20 @@ function SolveWorkspaceInner() {
                   className={`w-3.5 h-3.5 ${watchingVerdict ? "animate-spin" : ""}`}
                 />
                 <span>
-                  {watchingVerdict ? "Watching CF Verdict..." : "Check Verdict"}
+                  {watchingVerdict ? "Watching CF..." : "Check Verdict"}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleSubmitToCF()}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full btn-white text-[12.5px] font-semibold cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Submit</span>
               </button>
             </div>
           </div>
-
-          {submitBanner && (
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.09] px-4 py-2.5 flex items-center justify-between gap-2 text-[12.5px] text-[#d4d4d8]">
-              <div className="flex items-center gap-2">
-                {watchingVerdict && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#34d399] shrink-0" />
-                )}
-                <span>{submitBanner}</span>
-              </div>
-              {watchingVerdict && (
-                <button
-                  type="button"
-                  onClick={stopWatching}
-                  className="text-[11.5px] text-[#71717a] hover:text-[#fafafa] shrink-0 cursor-pointer"
-                >
-                  Stop
-                </button>
-              )}
-            </div>
-          )}
-
-          {optimizeError && (
-            <div className="rounded-xl bg-[#f43f5e]/10 border border-[#f43f5e]/25 px-4 py-2.5 text-[12.5px] text-[#fb7185]">
-              {optimizeError}
-            </div>
-          )}
-
-          {/* AI Optimization Review Result */}
-          {review && (
-            <section className="rounded-2xl bg-[#0e0e12] border border-white/[0.1] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-[#fafafa]" />
-                  <h3 className="text-[14.5px] font-semibold text-[#fafafa]">
-                    AI Optimization Review
-                  </h3>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#38bdf8]/12 border border-[#38bdf8]/30 text-[#38bdf8]">
-                  {review.verdict}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#09090c] border border-white/[0.07] p-3">
-                  <div className="text-[10.5px] uppercase tracking-wider text-[#71717a] mb-0.5">
-                    Current
-                  </div>
-                  <div className="font-mono text-[12px] text-[#d4d4d8]">
-                    {review.currentComplexity}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[#09090c] border border-[#10b981]/25 p-3">
-                  <div className="text-[10.5px] uppercase tracking-wider text-[#34d399] mb-0.5">
-                    Optimized
-                  </div>
-                  <div className="font-mono text-[12px] text-[#fafafa]">
-                    {review.optimizedComplexity}
-                  </div>
-                </div>
-              </div>
-
-              <p className="text-[13px] leading-[21px] text-[#d4d4d8]">
-                {review.summary}
-              </p>
-
-              <div className="rounded-xl bg-[#09090c] border border-white/[0.08] overflow-hidden">
-                <div className="px-3.5 py-2 border-b border-white/[0.06] flex items-center justify-between">
-                  <span className="font-mono text-[11.5px] text-[#a1a1aa]">
-                    Optimized {language}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleCodeChange(review.optimizedCode)}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[11.5px] text-[#fafafa] cursor-pointer"
-                    >
-                      Apply to Editor
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(review.optimizedCode);
-                        setCopiedOpt(true);
-                        setTimeout(() => setCopiedOpt(false), 1500);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[11.5px] text-[#d4d4d8] cursor-pointer"
-                    >
-                      {copiedOpt ? (
-                        <>
-                          <Check className="w-3 h-3 text-[#34d399]" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-                <MonodotCodeEditor
-                  value={review.optimizedCode}
-                  language={language}
-                  readOnly
-                  minHeight="160px"
-                  maxHeight="420px"
-                />
-              </div>
-            </section>
-          )}
         </div>
       </div>
     </AppShell>

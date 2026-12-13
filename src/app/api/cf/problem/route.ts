@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Missing problemId" }, { status: 400 });
   }
 
-  const m = problemId.match(/^(\d{3,5})([A-Z]\d?)$/);
+  const m = problemId.match(/^(\d{1,5})([A-Z]\d?)$/);
   if (!m) {
     return NextResponse.json({ error: "Invalid problemId" }, { status: 400 });
   }
