@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#18181c" />
+      <stop offset="55%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#050507" />
+    </radialGradient>
+    <radialGradient id="orbBody" cx="35%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+      <stop offset="14%" stop-color="#d4d4d8" stop-opacity="0.62" />
+      <stop offset="34%" stop-color="#3f3f46" stop-opacity="0.92" />
+      <stop offset="66%" stop-color="#141418" stop-opacity="0.99" />
+      <stop offset="90%" stop-color="#070709" stop-opacity="1" />
+      <stop offset="100%" stop-color="#050507" stop-opacity="1" />
+    </radialGradient>
+    <radialGradient id="rimLight" cx="72%" cy="76%" r="52%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16" />
+      <stop offset="55%" stop-color="#a1a1aa" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="outerRing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28" />
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.16" />
+    </linearGradient>
+    <filter id="orbShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="28" stdDeviation="36" flood-color="#000000" flood-opacity="0.85" />
+    </filter>
+  </defs>
+
+  <!-- Pure Obsidian Background -->
+  <rect width="1024" height="1024" fill="url(#bgGlow)" />
+
+  <!-- Subtle Outer Specular Ring -->
+  <circle cx="512" cy="512" r="348" fill="#09090b" stroke="url(#outerRing)" stroke-width="5" filter="url(#orbShadow)" />
+
+  <!-- Glossy Obsidian Chrome Sphere -->
+  <circle cx="512" cy="512" r="292" fill="url(#orbBody)" />
+  <circle cx="512" cy="512" r="292" fill="url(#rimLight)" />
+
+  <!-- Crisp Specular Highlight Crescent -->
+  <ellipse cx="426" cy="396" rx="74" ry="44" transform="rotate(-32 426 396)" fill="#ffffff" fill-opacity="0.22" />
+</svg>

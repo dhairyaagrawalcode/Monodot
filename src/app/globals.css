@@ -1,26 +1,358 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root,
+html {
+  color-scheme: dark;
+  --bg-frame: #050507;
+  --bg-stage: #09090b;
+  --bg-elevated: #111114;
+  --bg-surface: #18181c;
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.13);
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --arena-sidebar-w: 228px;
+}
+
+/* Prevent expanded labels from flashing on frame 0 if user refreshed while collapsed */
+html[data-sidebar-collapsed="1"] .arena-prehydrate-hide {
+  visibility: hidden;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: #050507;
+  color: #fafafa;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pure Monochrome Obsidian Micro Dot-Grid + Soft Silver Top Mist (Zero Purple) */
+.obsidian-hero-bg {
+  background-color: #050507;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% -6%, rgba(255, 255, 255, 0.065) 0%, rgba(56, 189, 248, 0.025) 42%, transparent 72%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
+}
+
+.stage-surface {
+  background-color: #09090b;
+  background-image:
+    radial-gradient(ellipse 60% 35% at 50% 0%, rgba(255, 255, 255, 0.032) 0%, transparent 68%),
+    radial-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.045);
+}
+
+/* Crisp Specular Edge-Lit Composer (Pure Monochrome Silver Light) */
+.composer-shell {
+  background: rgba(17, 17, 20, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 24px 56px -18px rgba(0, 0, 0, 0.78);
+  position: relative;
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.composer-shell::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 240px;
+  height: 120px;
+  background: radial-gradient(
+    circle at top right,
+    rgba(255, 255, 255, 0.11),
+    rgba(255, 255, 255, 0.025) 45%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.composer-shell:focus-within {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 24px 60px -16px rgba(0, 0, 0, 0.85);
+}
+
+/* Dark Chrome Metallic Focal Sphere (Zero Purple) */
+.chrome-orb {
+  background: radial-gradient(
+    circle at 32% 28%,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(161, 161, 170, 0.32) 22%,
+    rgba(39, 39, 42, 0.92) 56%,
+    rgba(9, 9, 11, 0.98) 88%
+  );
+  box-shadow:
+    inset 0 1.5px 4px rgba(255, 255, 255, 0.45),
+    inset 0 -6px 12px rgba(0, 0, 0, 0.85),
+    0 0 36px rgba(255, 255, 255, 0.09);
+}
+
+/* Primary & Secondary Bespoke Buttons */
+.btn-white {
+  background-color: #fafafa;
+  color: #09090b;
+  transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+
+.btn-white:hover {
+  background-color: #ffffff;
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.16);
+}
+
+.btn-white:active {
+  transform: scale(0.98);
+}
+
+.btn-subtle {
+  background-color: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #e4e4e7;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.btn-subtle:hover {
+  background-color: #1c1c22;
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fafafa;
+}
+
+.btn-subtle:active {
+  transform: scale(0.98);
+}
+
+/* Subtle custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Remove harsh browser focus rectangle on Recharts SVG elements */
+.recharts-wrapper:focus,
+.recharts-wrapper *:focus {
+  outline: none;
+}
+
+/* Home Page Ambient Obsidian Background Animations (GPU-Composited) */
+@keyframes arenaOrbDriftA {
+  0%, 100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(calc(-50% + 36px), 26px, 0) scale(1.08);
+    opacity: 0.95;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes arenaOrbDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate3d(48px, -32px, 0) scale(1.1);
+    opacity: 0.78;
+  }
+}
+
+@keyframes arenaOrbDriftC {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(-44px, 34px, 0) scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes arenaBeamHorizontal {
+  0% {
+    transform: translate3d(-320px, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.75;
+  }
+  75% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate3d(110vw, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes arenaBeamVertical {
+  0% {
+    transform: translate3d(0, -260px, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.65;
+  }
+  70% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(0, 105vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes arenaStarPulse {
+  0%, 100% {
+    opacity: 0.14;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes arenaEdgeSheen {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(420%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.arena-orb-primary {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(56, 189, 248, 0.055) 42%,
+    transparent 74%
+  );
+  animation: arenaOrbDriftA 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.arena-orb-secondary {
+  background: radial-gradient(
+    circle at center,
+    rgba(56, 189, 248, 0.075) 0%,
+    rgba(255, 255, 255, 0.03) 40%,
+    transparent 72%
+  );
+  animation: arenaOrbDriftB 24s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.arena-orb-tertiary {
+  background: radial-gradient(
+    circle at center,
+    rgba(16, 185, 129, 0.065) 0%,
+    rgba(255, 255, 255, 0.025) 42%,
+    transparent 72%
+  );
+  animation: arenaOrbDriftC 22s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.arena-beam-h {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 55%,
+    rgba(56, 189, 248, 0.55) 85%,
+    transparent 100%
+  );
+  animation: arenaBeamHorizontal 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.arena-beam-h-delay {
+  animation-duration: 15s;
+  animation-delay: 4.5s;
+}
+
+.arena-beam-v {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 55%,
+    rgba(16, 185, 129, 0.45) 85%,
+    transparent 100%
+  );
+  animation: arenaBeamVertical 13s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation-delay: 2s;
+  will-change: transform, opacity;
+}
+
+.arena-beam-v-delay {
+  animation-duration: 16s;
+  animation-delay: 7s;
+}
+
+.arena-star {
+  animation-name: arenaStarPulse;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.arena-edge-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  animation: arenaEdgeSheen 7.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena-orb-primary,
+  .arena-orb-secondary,
+  .arena-orb-tertiary,
+  .arena-beam-h,
+  .arena-beam-v,
+  .arena-star,
+  .arena-edge-sheen {
+    animation: none !important;
+  }
 }
