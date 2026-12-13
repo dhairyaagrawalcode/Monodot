@@ -15,8 +15,8 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useArena } from "@/context/arena-context";
-import { SupportTicket, SupportTicketCategory } from "@/types/arena";
+import { useMonodot } from "@/context/monodot-context";
+import { SupportTicket, SupportTicketCategory } from "@/types/monodot";
 
 export type HelpModalTab = "issue" | "faq" | "changelog";
 
@@ -66,7 +66,7 @@ const CHANGELOG_ITEMS = [
 
 export function HelpFeedbackModal() {
   const pathname = usePathname();
-  const { profile, submitSupportTicket, startProductTour } = useArena();
+  const { profile, submitSupportTicket, startProductTour } = useMonodot();
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<HelpModalTab>("issue");

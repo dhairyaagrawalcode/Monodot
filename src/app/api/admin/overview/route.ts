@@ -3,7 +3,7 @@ import {
   getSupabaseAdmin,
   isRequestAdminAuthorized,
 } from "@/lib/supabase/server";
-import { CFAnalyticsData, CFProfile } from "@/types/arena";
+import { CFAnalyticsData, CFProfile } from "@/types/monodot";
 
 function formatShortDay(date: Date): string {
   return date.toLocaleDateString("en-US", {

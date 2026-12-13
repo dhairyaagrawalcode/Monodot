@@ -1,4 +1,4 @@
--- Arena V1 — Production Postgres Schema & Row-Level Security (Supabase Free Tier)
+-- Monodot V1 — Production Postgres Schema & Row-Level Security (Supabase Free Tier)
 -- Paste into Supabase Dashboard -> SQL Editor -> Run
 
 create extension if not exists "pgcrypto";

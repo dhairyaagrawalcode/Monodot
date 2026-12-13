@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
+import { useMonodot } from "@/context/monodot-context";
 
 type FilterMode = "all" | "todo" | "solved";
 
@@ -77,7 +77,7 @@ export default function BookmarksPage() {
     removeBookmark,
     updateBookmarkNote,
     setDraftPrompt,
-  } = useArena();
+  } = useMonodot();
 
   const [filter, setFilter] = useState<FilterMode>("all");
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});

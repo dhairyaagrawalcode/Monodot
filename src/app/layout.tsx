@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { MotionConfig } from "framer-motion";
 import "./globals.css";
-import { ArenaProvider } from "@/context/arena-context";
+import { MonodotProvider } from "@/context/monodot-context";
 import { CommandPalette } from "@/components/command-palette";
 import { HelpFeedbackModal } from "@/components/help-feedback-modal";
 import { OnboardingFlow } from "@/components/onboarding-flow";
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     "Know exactly what to solve on Codeforces today. Mood-calibrated daily practice, step-by-step hints, contest review, and curated study guides.",
 };
 
-const SIDEBAR_INIT_SCRIPT = `(function(){try{document.documentElement.style.setProperty('--arena-sidebar-w','60px');document.documentElement.setAttribute('data-sidebar-collapsed','1');}catch(e){}})();`;
+const SIDEBAR_INIT_SCRIPT = `(function(){try{document.documentElement.style.setProperty('--monodot-sidebar-w','60px');document.documentElement.setAttribute('data-sidebar-collapsed','1');}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -46,7 +46,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-[#050507] text-[#fafafa] antialiased selection:bg-white/20 selection:text-white">
         <MotionConfig reducedMotion="user">
-          <ArenaProvider>
+          <MonodotProvider>
             {children}
             <Suspense fallback={null}>
               <CommandPalette />
@@ -54,7 +54,7 @@ export default function RootLayout({
               <SupportCoffeeModal />
               <OnboardingFlow />
             </Suspense>
-          </ArenaProvider>
+          </MonodotProvider>
         </MotionConfig>
       </body>
     </html>

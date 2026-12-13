@@ -17,8 +17,8 @@ import {
   ShieldCheck,
   Zap,
 } from "lucide-react";
-import { ArenaMark } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
+import { MonodotMark } from "@/components/app-shell";
+import { useMonodot } from "@/context/monodot-context";
 
 function generateVerificationToken(): string {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -31,7 +31,7 @@ function generateVerificationToken(): string {
 
 export default function ConnectCodeforcesPage() {
   const router = useRouter();
-  const { hydrated, profile, settings, setVerifiedAccount } = useArena();
+  const { hydrated, profile, settings, setVerifiedAccount } = useMonodot();
 
   const [googleEmail, setGoogleEmail] = useState("");
   const [editingEmail, setEditingEmail] = useState(false);
@@ -123,7 +123,7 @@ export default function ConnectCodeforcesPage() {
       <div className="flex flex-col justify-between px-8 sm:px-14 py-8 border-r border-white/[0.06] bg-[#070709]">
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <ArenaMark className="w-7 h-7" />
+            <MonodotMark className="w-7 h-7" />
             <span className="text-[15.5px] font-semibold tracking-[-0.02em]">
               Monodot
             </span>

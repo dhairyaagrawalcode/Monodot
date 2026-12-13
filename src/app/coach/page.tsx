@@ -22,10 +22,10 @@ import {
   RotateCcw,
   Timer,
 } from "lucide-react";
-import { AppShell, ArenaMark } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
+import { AppShell, MonodotMark } from "@/components/app-shell";
+import { useMonodot } from "@/context/monodot-context";
 import { buildRealActivitySummary } from "@/lib/cf/activity";
-import { ChatMessage, RecommendedProblem } from "@/types/arena";
+import { ChatMessage, RecommendedProblem } from "@/types/monodot";
 
 function formatRichMarkdown(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
@@ -444,7 +444,7 @@ export default function TodayCoachPage() {
     setDraftPrompt,
     isBookmarked,
     toggleBookmark,
-  } = useArena();
+  } = useMonodot();
 
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -667,7 +667,7 @@ export default function TodayCoachPage() {
                 className="text-center space-y-2.5"
               >
                 <div className="flex justify-center">
-                  <ArenaMark className="w-12 h-12" />
+                  <MonodotMark className="w-12 h-12" />
                 </div>
                 <h2 className="text-[28px] sm:text-[34px] leading-[1.15] tracking-[-0.03em] font-semibold text-[#fafafa]">
                   What are we practicing today?

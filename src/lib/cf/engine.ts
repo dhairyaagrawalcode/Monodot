@@ -9,7 +9,7 @@ import {
   SolvedSubmission,
   TagStat,
   VerdictBreakdown,
-} from "@/types/arena";
+} from "@/types/monodot";
 
 interface RawCFProblem {
   contestId: number;
@@ -89,7 +89,7 @@ const FALLBACK_PROBLEMS: RawCFProblem[] = [
 ];
 
 declare global {
-  var __arenaProblemCache:
+  var __monodotProblemCache:
     | { fetchedAt: number; problems: RawCFProblem[] }
     | undefined;
 }
@@ -97,10 +97,10 @@ declare global {
 export async function getCFProblemset(): Promise<RawCFProblem[]> {
   const now = Date.now();
   if (
-    globalThis.__arenaProblemCache &&
-    now - globalThis.__arenaProblemCache.fetchedAt < 1000 * 60 * 60
+    globalThis.__monodotProblemCache &&
+    now - globalThis.__monodotProblemCache.fetchedAt < 1000 * 60 * 60
   ) {
-    return globalThis.__arenaProblemCache.problems;
+    return globalThis.__monodotProblemCache.problems;
   }
 
   try {
@@ -112,7 +112,7 @@ export async function getCFProblemset(): Promise<RawCFProblem[]> {
     const json = await res.json();
     if (json.status === "OK" && json.result?.problems?.length) {
       const problems: RawCFProblem[] = json.result.problems;
-      globalThis.__arenaProblemCache = { fetchedAt: now, problems };
+      globalThis.__monodotProblemCache = { fetchedAt: now, problems };
       return problems;
     }
   } catch {

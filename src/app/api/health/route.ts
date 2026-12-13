@@ -10,7 +10,7 @@ export async function GET() {
         process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
       ),
-      adminGateConfigured: Boolean(process.env.ARENA_ADMIN_KEY?.trim()),
+      adminGateConfigured: Boolean((process.env.MONODOT_ADMIN_KEY || process.env.ARENA_ADMIN_KEY)?.trim()),
       timestamp: new Date().toISOString(),
     },
     { headers: { "Cache-Control": "no-store, max-age=0" } }

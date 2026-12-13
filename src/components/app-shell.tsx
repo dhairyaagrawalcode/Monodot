@@ -20,7 +20,7 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react";
-import { useArena } from "@/context/arena-context";
+import { useMonodot } from "@/context/monodot-context";
 import { triggerCommandPalette } from "@/components/command-palette";
 import { triggerHelpModal } from "@/components/help-feedback-modal";
 import { triggerCoffeeModal } from "@/components/support-coffee-modal";
@@ -46,7 +46,7 @@ const EMPTY_WEEK_DAYS = [
   { dateKey: "d6", label: "S", count: 0, isToday: true },
 ];
 
-export function ArenaMark({ className = "w-7 h-7" }: { className?: string }) {
+export function MonodotMark({ className = "w-7 h-7" }: { className?: string }) {
   return (
     <img
       src="/monodot-logo-circle.png"
@@ -189,7 +189,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
     setSidebarCollapsed: setCollapsed,
     sidebarWidth,
     setSidebarWidth,
-  } = useArena();
+  } = useMonodot();
   const [isResizing, setIsResizing] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
   const [entrancePhase, setEntrancePhase] = useState<
@@ -210,7 +210,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
 
     if (hasPlayedSidebarEntrance) {
       document.documentElement.style.setProperty(
-        "--arena-sidebar-w",
+        "--monodot-sidebar-w",
         `${collapsed ? COLLAPSED_SIDEBAR_WIDTH : sidebarWidth}px`
       );
       if (collapsed) {
@@ -234,7 +234,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
       setEntrancePhase("opening");
       raf = window.requestAnimationFrame(() => {
         document.documentElement.style.setProperty(
-          "--arena-sidebar-w",
+          "--monodot-sidebar-w",
           `${sidebarWidth}px`
         );
         document.documentElement.removeAttribute("data-sidebar-collapsed");
@@ -445,7 +445,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
       {/* Clean, Effortless Resizable Left Navigation Rail */}
       <aside
         style={{
-          width: "var(--arena-sidebar-w, 60px)",
+          width: "var(--monodot-sidebar-w, 60px)",
           maxWidth: "25vw",
         }}
         className={`shrink-0 flex flex-col justify-between py-2 px-2 select-none overflow-hidden ${
@@ -454,7 +454,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
             : isToggling && !isResizing
               ? "transition-[width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width]"
               : "transition-none"
-        } ${!hydrated ? "arena-prehydrate-hide" : ""}`}
+        } ${!hydrated ? "monodot-prehydrate-hide" : ""}`}
       >
         <div className="space-y-3">
           {/* Brand Header (Logo fades smoothly out; toggle button glides into center) */}
@@ -470,7 +470,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
                   : "max-w-[160px] opacity-100 pl-1"
               }`}
             >
-              <ArenaMark />
+              <MonodotMark />
               <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#fafafa]">
                 Monodot
               </span>

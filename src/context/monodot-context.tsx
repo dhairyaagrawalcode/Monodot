@@ -21,7 +21,7 @@ import {
   StudyResource,
   SupportTicket,
   UserSettings,
-} from "@/types/arena";
+} from "@/types/monodot";
 import { CURATED_CP_RESOURCES } from "@/lib/cf/curated-resources";
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -308,14 +308,14 @@ const DEFAULT_ANALYTICS: CFAnalyticsData = {
 };
 
 const STORAGE_KEYS = {
-  PROFILE: "arena_v2_profile",
-  ANALYTICS: "arena_v2_analytics",
-  SETTINGS: "arena_v2_settings",
-  DAILY_CHAT: "arena_v2_daily_chat",
-  SEEN_PROBLEMS: "arena_v2_seen_problems",
-  RESOURCES: "arena_v2_admin_resources",
-  PROMPTS: "arena_v2_admin_prompts",
-  VERIFY_LOGS: "arena_v2_verify_logs",
+  PROFILE: "monodot_v1_profile",
+  ANALYTICS: "monodot_v1_analytics",
+  SETTINGS: "monodot_v1_settings",
+  DAILY_CHAT: "monodot_v1_daily_chat",
+  SEEN_PROBLEMS: "monodot_v1_seen_problems",
+  RESOURCES: "monodot_v1_admin_resources",
+  PROMPTS: "monodot_v1_admin_prompts",
+  VERIFY_LOGS: "monodot_v1_verify_logs",
 };
 
 export function getDateKeyForTimezone(timezone: string): string {
@@ -351,7 +351,7 @@ export function getRemainingUntilMidnightLabel(timezone: string): string {
   }
 }
 
-interface ArenaContextValue {
+interface MonodotContextValue {
   hydrated: boolean;
   profile: CFProfile;
   analytics: CFAnalyticsData;
@@ -427,9 +427,9 @@ interface ArenaContextValue {
   signOutDevice: () => void;
 }
 
-const ArenaContext = createContext<ArenaContextValue | null>(null);
+const MonodotContext = createContext<MonodotContextValue | null>(null);
 
-export function ArenaProvider({ children }: { children: React.ReactNode }) {
+export function MonodotProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [profile, setProfile] = useState<CFProfile>(DEFAULT_PROFILE);
   const [analytics, setAnalytics] = useState<CFAnalyticsData>(DEFAULT_ANALYTICS);
@@ -475,7 +475,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
     if (typeof document === "undefined") return;
     const effectiveW = collapsedVal ? 60 : widthVal;
     document.documentElement.style.setProperty(
-      "--arena-sidebar-w",
+      "--monodot-sidebar-w",
       `${effectiveW}px`
     );
     if (collapsedVal) {
@@ -493,7 +493,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       setSidebarCollapsedState(resolved);
       try {
         localStorage.setItem(
-          "arena_sidebar_collapsed_v1",
+          "monodot_sidebar_collapsed_v1",
           resolved ? "1" : "0"
         );
       } catch {}
@@ -509,7 +509,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       sidebarWidthRef.current = resolved;
       setSidebarWidthState(resolved);
       try {
-        localStorage.setItem("arena_sidebar_width_v1", String(resolved));
+        localStorage.setItem("monodot_sidebar_width_v1", String(resolved));
       } catch {}
       syncSidebarCssVars(sidebarCollapsedRef.current, resolved);
     },
@@ -551,10 +551,10 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       const savedLogsRaw = localStorage.getItem(STORAGE_KEYS.VERIFY_LOGS);
       if (savedLogsRaw) setVerificationLogs(JSON.parse(savedLogsRaw));
 
-      const savedCollapsed = localStorage.getItem("arena_sidebar_collapsed_v1") === "1";
+      const savedCollapsed = localStorage.getItem("monodot_sidebar_collapsed_v1") === "1";
       sidebarCollapsedRef.current = savedCollapsed;
       if (savedCollapsed) setSidebarCollapsedState(true);
-      const savedSidebarW = Number(localStorage.getItem("arena_sidebar_width_v1"));
+      const savedSidebarW = Number(localStorage.getItem("monodot_sidebar_width_v1"));
       let resolvedW = 228;
       if (Number.isFinite(savedSidebarW) && savedSidebarW >= 192) {
         const maxW = Math.max(192, Math.floor(window.innerWidth * 0.25));
@@ -568,12 +568,12 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       const savedSeenRaw = localStorage.getItem(STORAGE_KEYS.SEEN_PROBLEMS);
       const loadedSeen: string[] = savedSeenRaw ? JSON.parse(savedSeenRaw) : [];
 
-      const savedBookmarksRaw = localStorage.getItem("arena_bookmarks_v1");
+      const savedBookmarksRaw = localStorage.getItem("monodot_bookmarks_v1");
       if (savedBookmarksRaw) {
         setBookmarks(JSON.parse(savedBookmarksRaw));
       }
 
-      const savedAdminConfigRaw = localStorage.getItem("arena_admin_config_v1");
+      const savedAdminConfigRaw = localStorage.getItem("monodot_admin_config_v1");
       if (savedAdminConfigRaw) {
         setAdminConfig({
           ...DEFAULT_ADMIN_CONFIG,
@@ -581,7 +581,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      const savedAuditRaw = localStorage.getItem("arena_admin_audit_v1");
+      const savedAuditRaw = localStorage.getItem("monodot_admin_audit_v1");
       if (savedAuditRaw) {
         setAdminAuditLogs(JSON.parse(savedAuditRaw));
       }
@@ -894,7 +894,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
         };
         const updated = [created, ...prev];
         try {
-          localStorage.setItem("arena_bookmarks_v1", JSON.stringify(updated));
+          localStorage.setItem("monodot_bookmarks_v1", JSON.stringify(updated));
         } catch {}
         return updated;
       });
@@ -909,7 +909,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
         (b) => b.problemId.toUpperCase() !== cleanId
       );
       try {
-        localStorage.setItem("arena_bookmarks_v1", JSON.stringify(updated));
+        localStorage.setItem("monodot_bookmarks_v1", JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -932,7 +932,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
               ...prev,
             ];
         try {
-          localStorage.setItem("arena_bookmarks_v1", JSON.stringify(updated));
+          localStorage.setItem("monodot_bookmarks_v1", JSON.stringify(updated));
         } catch {}
         return updated;
       });
@@ -947,7 +947,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
         b.problemId.toUpperCase() === cleanId ? { ...b, note } : b
       );
       try {
-        localStorage.setItem("arena_bookmarks_v1", JSON.stringify(updated));
+        localStorage.setItem("monodot_bookmarks_v1", JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -1026,7 +1026,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
     setAdminConfig((prev) => {
       const updated = { ...prev, ...patch };
       try {
-        localStorage.setItem("arena_admin_config_v1", JSON.stringify(updated));
+        localStorage.setItem("monodot_admin_config_v1", JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -1046,7 +1046,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       setAdminAuditLogs((prev) => {
         const updated = [created, ...prev].slice(0, 50);
         try {
-          localStorage.setItem("arena_admin_audit_v1", JSON.stringify(updated));
+          localStorage.setItem("monodot_admin_audit_v1", JSON.stringify(updated));
         } catch {}
         return updated;
       });
@@ -1341,14 +1341,14 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ArenaContext.Provider value={value}>{children}</ArenaContext.Provider>
+    <MonodotContext.Provider value={value}>{children}</MonodotContext.Provider>
   );
 }
 
-export function useArena() {
-  const ctx = useContext(ArenaContext);
+export function useMonodot() {
+  const ctx = useContext(MonodotContext);
   if (!ctx) {
-    throw new Error("useArena must be used within ArenaProvider");
+    throw new Error("useMonodot must be used within MonodotProvider");
   }
   return ctx;
 }

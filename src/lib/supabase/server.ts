@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 
-const ADMIN_COOKIE_NAME = "arena_admin_session";
+const ADMIN_COOKIE_NAME = "monodot_admin_session";
 
 declare global {
   var __monodotSupabaseAdmin: SupabaseClient | undefined;
@@ -39,14 +39,14 @@ export function getSupabaseAdmin(): SupabaseClient | null {
  * Shared server-side Admin HttpOnly session verification helper.
  */
 export function isRequestAdminAuthorized(req: NextRequest): boolean {
-  const adminKey = process.env.ARENA_ADMIN_KEY?.trim();
+  const adminKey = (process.env.MONODOT_ADMIN_KEY || process.env.ARENA_ADMIN_KEY)?.trim();
   if (!adminKey) return false;
   const cookieVal = req.cookies.get(ADMIN_COOKIE_NAME)?.value ?? "";
   if (!cookieVal) return false;
 
   const expected = crypto
     .createHmac("sha256", adminKey)
-    .update("arena-admin-v1-authorized")
+    .update("monodot-admin-v1-authorized")
     .digest("hex");
 
   const bufA = Buffer.from(cookieVal);

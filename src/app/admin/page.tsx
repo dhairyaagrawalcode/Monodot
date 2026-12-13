@@ -50,14 +50,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ArenaMark } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
+import { MonodotMark } from "@/components/app-shell";
+import { useMonodot } from "@/context/monodot-context";
 import {
   AdminAuditEntry,
   AdminVerificationLog,
   StudyResource,
   SupportTicket,
-} from "@/types/arena";
+} from "@/types/monodot";
 
 interface LiveAdminOverview {
   connected: boolean;
@@ -184,7 +184,7 @@ export default function AdminOperationsConsolePage() {
     appendAuditLog,
     updateSupportTicket,
     deleteSupportTicket,
-  } = useArena();
+  } = useMonodot();
 
   // Auth gate state
   const [authStatus, setAuthStatus] = useState<
@@ -287,7 +287,7 @@ export default function AdminOperationsConsolePage() {
     }
   }, [authStatus, fetchLiveOverview]);
 
-  const TAB_SESSION_KEY = "arena_admin_tab_unlocked_v1";
+  const TAB_SESSION_KEY = "monodot_admin_tab_unlocked_v1";
   const IDLE_LOCK_MS = 15 * 60 * 1000;
 
   // Check server cookie + enforce tab-scoped binding (new tab = always locked)
@@ -613,7 +613,7 @@ export default function AdminOperationsConsolePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "arena-users.csv";
+    a.download = "monodot-users.csv";
     a.click();
     URL.revokeObjectURL(url);
     appendAuditLog({
@@ -631,7 +631,7 @@ export default function AdminOperationsConsolePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "arena-study-library.json";
+    a.download = "monodot-study-library.json";
     a.click();
     URL.revokeObjectURL(url);
     appendAuditLog({
@@ -798,7 +798,7 @@ export default function AdminOperationsConsolePage() {
           className="w-full max-w-[400px] rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-7 space-y-6 text-center shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
         >
           <div className="flex flex-col items-center gap-3">
-            <ArenaMark className="w-11 h-11" />
+            <MonodotMark className="w-11 h-11" />
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] font-mono text-[10.5px] text-[#a1a1aa]">
               {authStatus === "checking" ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -885,7 +885,7 @@ export default function AdminOperationsConsolePage() {
                   : "max-w-[175px] opacity-100 pl-1"
               }`}
             >
-              <ArenaMark />
+              <MonodotMark />
               <span className="text-[15px] font-semibold tracking-[-0.02em]">
                 Monodot
               </span>

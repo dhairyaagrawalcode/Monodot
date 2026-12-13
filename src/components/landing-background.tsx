@@ -93,9 +93,9 @@ export function LandingBackground() {
       />
 
       {/* 3. Slow Volumetric Silver & Ice-Sky Ambient Orbs */}
-      <div className="arena-orb-primary absolute -top-44 left-1/2 -translate-x-1/2 w-[760px] h-[420px] rounded-full blur-[110px]" />
-      <div className="arena-orb-secondary absolute top-[18%] -left-44 w-[520px] h-[520px] rounded-full blur-[120px]" />
-      <div className="arena-orb-tertiary absolute top-[32%] -right-44 w-[500px] h-[500px] rounded-full blur-[120px]" />
+      <div className="monodot-orb-primary absolute -top-44 left-1/2 -translate-x-1/2 w-[760px] h-[420px] rounded-full blur-[110px]" />
+      <div className="monodot-orb-secondary absolute top-[18%] -left-44 w-[520px] h-[520px] rounded-full blur-[120px]" />
+      <div className="monodot-orb-tertiary absolute top-[32%] -right-44 w-[500px] h-[500px] rounded-full blur-[120px]" />
 
       {/* 4. Soft Cursor Ambient Glow */}
       <div
@@ -110,7 +110,7 @@ export function LandingBackground() {
       {FLOATING_STARS.map((star, idx) => (
         <span
           key={idx}
-          className="arena-star absolute rounded-full bg-white/60"
+          className="monodot-star absolute rounded-full bg-white/60"
           style={{
             left: star.left,
             top: star.top,

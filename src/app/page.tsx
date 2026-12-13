@@ -18,11 +18,11 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react";
-import { ArenaMark } from "@/components/app-shell";
+import { MonodotMark } from "@/components/app-shell";
 import { triggerHelpModal } from "@/components/help-feedback-modal";
 import { triggerCoffeeModal } from "@/components/support-coffee-modal";
 import { LandingBackground } from "@/components/landing-background";
-import { useArena } from "@/context/arena-context";
+import { useMonodot } from "@/context/monodot-context";
 
 type HeroTab = "today" | "contest" | "topics";
 
@@ -97,7 +97,7 @@ const STUDY_CARDS = [
 
 export default function ProductLandingPage() {
   const router = useRouter();
-  const { hydrated, isDeviceLoggedIn, setDraftPrompt } = useArena();
+  const { hydrated, isDeviceLoggedIn, setDraftPrompt } = useMonodot();
   const [heroTab, setHeroTab] = useState<HeroTab>("today");
   const [heroTagsRevealed, setHeroTagsRevealed] = useState(false);
   const [mood, setMood] = useState<keyof typeof MOOD_PRESETS>("easy");
@@ -129,7 +129,7 @@ export default function ProductLandingPage() {
       <header className="sticky top-0 z-50 h-14 border-b border-white/[0.06] bg-[#050507]/80 backdrop-blur-xl">
         <div className="max-w-[1140px] mx-auto h-full px-6 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5">
-            <ArenaMark className="w-6 h-6" />
+            <MonodotMark className="w-6 h-6" />
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#fafafa]">
               Monodot
             </span>
@@ -200,7 +200,7 @@ export default function ProductLandingPage() {
         >
           <div
             aria-hidden="true"
-            className="arena-edge-sheen pointer-events-none absolute top-0 left-0 h-px w-[28%] z-20"
+            className="monodot-edge-sheen pointer-events-none absolute top-0 left-0 h-px w-[28%] z-20"
           />
           <div className="h-10 px-4 border-b border-white/[0.065] bg-[#0e0e11] grid grid-cols-[1fr_auto_1fr] items-center">
             <div className="flex items-center gap-1.5 justify-self-start">
@@ -249,7 +249,7 @@ export default function ProductLandingPage() {
             <div className="hidden md:flex md:col-span-3 border-r border-white/[0.06] bg-[#070709] p-3.5 flex-col justify-between">
               <div className="space-y-4">
                 <div className="flex items-center gap-2 px-1.5">
-                  <ArenaMark className="w-6 h-6" />
+                  <MonodotMark className="w-6 h-6" />
                   <span className="text-[13px] font-semibold">Monodot</span>
                 </div>
                 <div className="space-y-0.5 text-[12.5px]">
@@ -803,7 +803,7 @@ export default function ProductLandingPage() {
         <div className="max-w-[1100px] mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-4 gap-10 text-[13px]">
           <div className="col-span-2 md:col-span-1 space-y-3">
             <div className="flex items-center gap-2">
-              <ArenaMark className="w-6 h-6" />
+              <MonodotMark className="w-6 h-6" />
               <span className="text-[14.5px] font-semibold text-[#fafafa]">
                 Monodot
               </span>

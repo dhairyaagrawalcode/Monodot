@@ -15,9 +15,9 @@ import {
   Plus,
   Sparkles,
 } from "lucide-react";
-import { ArenaMark } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
-import { CFProfile, PreferredLanguage } from "@/types/arena";
+import { MonodotMark } from "@/components/app-shell";
+import { useMonodot } from "@/context/monodot-context";
+import { CFProfile, PreferredLanguage } from "@/types/monodot";
 
 const TARGET_RANKS = [
   { label: "Pupil", rating: 1200 },
@@ -93,7 +93,7 @@ export function OnboardingFlow() {
     saveOnboardingProfile,
     finishOnboardingTour,
     setSidebarCollapsed,
-  } = useArena();
+  } = useMonodot();
 
   // Form state (always starts empty for a fresh user)
   const [fullName, setFullName] = useState("");
@@ -236,7 +236,7 @@ export function OnboardingFlow() {
             {/* Header */}
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <ArenaMark className="w-9 h-9" />
+                <MonodotMark className="w-9 h-9" />
                 <div>
                   <div className="font-mono text-[10.5px] uppercase tracking-wider text-[#38bdf8]">
                     Step 1 of 2 · Welcome to Monodot

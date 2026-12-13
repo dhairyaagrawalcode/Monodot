@@ -35,8 +35,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { MonodotCodeEditor } from "@/components/code-editor";
-import { useArena } from "@/context/arena-context";
-import { PreferredLanguage } from "@/types/arena";
+import { useMonodot } from "@/context/monodot-context";
+import { PreferredLanguage } from "@/types/monodot";
 
 const CODE_STORAGE_KEY = "monodot_saved_code_v1";
 const LANG_STORAGE_KEY = "monodot_saved_lang_v1";
@@ -227,7 +227,7 @@ function SolveWorkspaceInner() {
     isBookmarked,
     toggleBookmark,
     syncCodeforcesNow,
-  } = useArena();
+  } = useMonodot();
 
   const rawId = String(params?.problemId || "").toUpperCase();
   const parsedMatch = rawId.match(/^(\d{1,5})([A-Z]\d?)$/);

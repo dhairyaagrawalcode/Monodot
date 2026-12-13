@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
-export const ADMIN_COOKIE_NAME = "arena_admin_session";
+export const ADMIN_COOKIE_NAME = "monodot_admin_session";
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -11,14 +11,14 @@ interface AttemptRecord {
 }
 
 declare global {
-  var __arenaAdminAttempts: Map<string, AttemptRecord> | undefined;
+  var __monodotAdminAttempts: Map<string, AttemptRecord> | undefined;
 }
 
 function getAttemptStore(): Map<string, AttemptRecord> {
-  if (!globalThis.__arenaAdminAttempts) {
-    globalThis.__arenaAdminAttempts = new Map();
+  if (!globalThis.__monodotAdminAttempts) {
+    globalThis.__monodotAdminAttempts = new Map();
   }
-  return globalThis.__arenaAdminAttempts;
+  return globalThis.__monodotAdminAttempts;
 }
 
 function getClientIp(req: NextRequest): string {
@@ -32,7 +32,7 @@ function getClientIp(req: NextRequest): string {
 function computeSessionToken(secret: string): string {
   return crypto
     .createHmac("sha256", secret)
-    .update("arena-admin-v1-authorized")
+    .update("monodot-admin-v1-authorized")
     .digest("hex");
 }
 
@@ -51,7 +51,7 @@ function noStoreJson(body: unknown, status = 200) {
 }
 
 export async function GET(req: NextRequest) {
-  const adminKey = process.env.ARENA_ADMIN_KEY?.trim();
+  const adminKey = (process.env.MONODOT_ADMIN_KEY || process.env.ARENA_ADMIN_KEY)?.trim();
   if (!adminKey) {
     return noStoreJson({ authorized: false, enabled: false }, 403);
   }
@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const adminKey = process.env.ARENA_ADMIN_KEY?.trim();
+  const adminKey = (process.env.MONODOT_ADMIN_KEY || process.env.ARENA_ADMIN_KEY)?.trim();
   if (!adminKey) {
     return noStoreJson(
       {

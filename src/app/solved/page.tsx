@@ -21,8 +21,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { MonodotCodeEditor } from "@/components/code-editor";
-import { useArena } from "@/context/arena-context";
-import { PreferredLanguage, SolvedSubmission } from "@/types/arena";
+import { useMonodot } from "@/context/monodot-context";
+import { PreferredLanguage, SolvedSubmission } from "@/types/monodot";
 
 const CODE_STORAGE_KEY = "monodot_saved_code_v1";
 
@@ -133,7 +133,7 @@ function formatMemory(kb?: number): string {
 
 function SolvedWorkspaceInner() {
   const searchParams = useSearchParams();
-  const { profile, analytics, settings, setVerifiedAccount } = useArena();
+  const { profile, analytics, settings, setVerifiedAccount } = useMonodot();
 
   const solvedList: SolvedSubmission[] = useMemo(
     () => analytics.solvedSubmissions ?? [],

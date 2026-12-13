@@ -36,7 +36,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
+import { useMonodot } from "@/context/monodot-context";
 import { selectResourcesForTags } from "@/lib/cf/curated-resources";
 import {
   ActivitySummary,
@@ -102,7 +102,7 @@ export default function MyProgressPage() {
     setDraftPrompt,
     isBookmarked,
     toggleBookmark,
-  } = useArena();
+  } = useMonodot();
 
   const [activeTab, setActiveTab] = useState<ProgressTab>("overview");
   const [selectedContestId, setSelectedContestId] = useState<number>(

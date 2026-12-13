@@ -12,11 +12,11 @@ html {
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
-  --arena-sidebar-w: 228px;
+  --monodot-sidebar-w: 228px;
 }
 
 /* Prevent expanded labels from flashing on frame 0 if user refreshed while collapsed */
-html[data-sidebar-collapsed="1"] .arena-prehydrate-hide {
+html[data-sidebar-collapsed="1"] .monodot-prehydrate-hide {
   visibility: hidden;
 }
 
@@ -177,7 +177,7 @@ select:not([data-custom-chevron]) {
 }
 
 /* Home Page Ambient Obsidian Background Animations (GPU-Composited) */
-@keyframes arenaOrbDriftA {
+@keyframes monodotOrbDriftA {
   0%, 100% {
     transform: translate3d(-50%, 0, 0) scale(1);
     opacity: 0.72;
@@ -188,7 +188,7 @@ select:not([data-custom-chevron]) {
   }
 }
 
-@keyframes arenaOrbDriftB {
+@keyframes monodotOrbDriftB {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
     opacity: 0.5;
@@ -199,7 +199,7 @@ select:not([data-custom-chevron]) {
   }
 }
 
-@keyframes arenaOrbDriftC {
+@keyframes monodotOrbDriftC {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
     opacity: 0.45;
@@ -210,7 +210,7 @@ select:not([data-custom-chevron]) {
   }
 }
 
-@keyframes arenaBeamHorizontal {
+@keyframes monodotBeamHorizontal {
   0% {
     transform: translate3d(-320px, 0, 0);
     opacity: 0;
@@ -227,7 +227,7 @@ select:not([data-custom-chevron]) {
   }
 }
 
-@keyframes arenaBeamVertical {
+@keyframes monodotBeamVertical {
   0% {
     transform: translate3d(0, -260px, 0);
     opacity: 0;
@@ -244,7 +244,7 @@ select:not([data-custom-chevron]) {
   }
 }
 
-@keyframes arenaStarPulse {
+@keyframes monodotStarPulse {
   0%, 100% {
     opacity: 0.14;
     transform: scale(0.9);
@@ -255,7 +255,7 @@ select:not([data-custom-chevron]) {
   }
 }
 
-@keyframes arenaEdgeSheen {
+@keyframes monodotEdgeSheen {
   0% {
     transform: translate3d(-100%, 0, 0);
     opacity: 0;
@@ -272,40 +272,40 @@ select:not([data-custom-chevron]) {
   }
 }
 
-.arena-orb-primary {
+.monodot-orb-primary {
   background: radial-gradient(
     ellipse at center,
     rgba(255, 255, 255, 0.1) 0%,
     rgba(56, 189, 248, 0.055) 42%,
     transparent 74%
   );
-  animation: arenaOrbDriftA 18s ease-in-out infinite;
+  animation: monodotOrbDriftA 18s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
-.arena-orb-secondary {
+.monodot-orb-secondary {
   background: radial-gradient(
     circle at center,
     rgba(56, 189, 248, 0.075) 0%,
     rgba(255, 255, 255, 0.03) 40%,
     transparent 72%
   );
-  animation: arenaOrbDriftB 24s ease-in-out infinite;
+  animation: monodotOrbDriftB 24s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
-.arena-orb-tertiary {
+.monodot-orb-tertiary {
   background: radial-gradient(
     circle at center,
     rgba(16, 185, 129, 0.065) 0%,
     rgba(255, 255, 255, 0.025) 42%,
     transparent 72%
   );
-  animation: arenaOrbDriftC 22s ease-in-out infinite;
+  animation: monodotOrbDriftC 22s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
-.arena-beam-h {
+.monodot-beam-h {
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -313,16 +313,16 @@ select:not([data-custom-chevron]) {
     rgba(56, 189, 248, 0.55) 85%,
     transparent 100%
   );
-  animation: arenaBeamHorizontal 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: monodotBeamHorizontal 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, opacity;
 }
 
-.arena-beam-h-delay {
+.monodot-beam-h-delay {
   animation-duration: 15s;
   animation-delay: 4.5s;
 }
 
-.arena-beam-v {
+.monodot-beam-v {
   background: linear-gradient(
     180deg,
     transparent 0%,
@@ -330,41 +330,41 @@ select:not([data-custom-chevron]) {
     rgba(16, 185, 129, 0.45) 85%,
     transparent 100%
   );
-  animation: arenaBeamVertical 13s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: monodotBeamVertical 13s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   animation-delay: 2s;
   will-change: transform, opacity;
 }
 
-.arena-beam-v-delay {
+.monodot-beam-v-delay {
   animation-duration: 16s;
   animation-delay: 7s;
 }
 
-.arena-star {
-  animation-name: arenaStarPulse;
+.monodot-star {
+  animation-name: monodotStarPulse;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
 
-.arena-edge-sheen {
+.monodot-edge-sheen {
   background: linear-gradient(
     90deg,
     transparent 0%,
     rgba(255, 255, 255, 0.45) 50%,
     transparent 100%
   );
-  animation: arenaEdgeSheen 7.5s ease-in-out infinite;
+  animation: monodotEdgeSheen 7.5s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arena-orb-primary,
-  .arena-orb-secondary,
-  .arena-orb-tertiary,
-  .arena-beam-h,
-  .arena-beam-v,
-  .arena-star,
-  .arena-edge-sheen {
+  .monodot-orb-primary,
+  .monodot-orb-secondary,
+  .monodot-orb-tertiary,
+  .monodot-beam-h,
+  .monodot-beam-v,
+  .monodot-star,
+  .monodot-edge-sheen {
     animation: none !important;
   }
 }

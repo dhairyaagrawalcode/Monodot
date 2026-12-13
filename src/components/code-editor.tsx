@@ -9,7 +9,7 @@ import { rust } from "@codemirror/lang-rust";
 import { EditorView } from "@codemirror/view";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
-import { PreferredLanguage } from "@/types/arena";
+import { PreferredLanguage } from "@/types/monodot";
 
 const monodotEditorTheme = EditorView.theme(
   {

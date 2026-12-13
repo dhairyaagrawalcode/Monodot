@@ -17,8 +17,8 @@ import {
   User,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
-import { LearningFormat, PreferredLanguage } from "@/types/arena";
+import { useMonodot } from "@/context/monodot-context";
+import { LearningFormat, PreferredLanguage } from "@/types/monodot";
 
 type SettingsSection = "account" | "goal" | "practice" | "reset";
 
@@ -68,7 +68,7 @@ export default function SettingsPage() {
     timeRemainingLabel,
     clearTodaysDesk,
     signOutDevice,
-  } = useArena();
+  } = useMonodot();
 
   const [activeSection, setActiveSection] = useState<SettingsSection>("account");
   const [saved, setSaved] = useState(false);

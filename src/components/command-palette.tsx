@@ -18,7 +18,7 @@ import {
   Sparkles,
   UserCheck,
 } from "lucide-react";
-import { useArena } from "@/context/arena-context";
+import { useMonodot } from "@/context/monodot-context";
 import { triggerHelpModal } from "@/components/help-feedback-modal";
 import { triggerCoffeeModal } from "@/components/support-coffee-modal";
 
@@ -39,7 +39,7 @@ export function CommandPalette() {
     syncCodeforcesNow,
     setDraftPrompt,
     clearTodaysDesk,
-  } = useArena();
+  } = useMonodot();
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -58,10 +58,10 @@ export function CommandPalette() {
     const onCustomOpen = () => setOpen(true);
 
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("arena:open-command-palette", onCustomOpen);
+    window.addEventListener("monodot:open-command-palette", onCustomOpen);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("arena:open-command-palette", onCustomOpen);
+      window.removeEventListener("monodot:open-command-palette", onCustomOpen);
     };
   }, []);
 
@@ -350,6 +350,6 @@ export function CommandPalette() {
 
 export function triggerCommandPalette() {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("arena:open-command-palette"));
+    window.dispatchEvent(new CustomEvent("monodot:open-command-palette"));
   }
 }

@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { useArena } from "@/context/arena-context";
+import { useMonodot } from "@/context/monodot-context";
 import { CP_ROADMAP_TOPICS, RoadmapTopicNode } from "@/lib/cp-roadmap";
 
 const ROADMAP_STORAGE_KEY = "monodot_roadmap_completed_v1";
@@ -91,7 +91,7 @@ const TIER_BANDS = [
 
 export default function BeginnerCPRoadmapPage() {
   const router = useRouter();
-  const { analytics, setDraftPrompt } = useArena();
+  const { analytics, setDraftPrompt } = useMonodot();
 
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [drawerTopicId, setDrawerTopicId] = useState<string | null>(null);

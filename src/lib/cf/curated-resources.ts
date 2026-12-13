@@ -1,4 +1,4 @@
-import { LearningFormat, StudyResource } from "@/types/arena";
+import { LearningFormat, StudyResource } from "@/types/monodot";
 
 export const CURATED_CP_RESOURCES: StudyResource[] = [
   // Dynamic Programming

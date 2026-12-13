@@ -13,7 +13,7 @@ import {
   RecommendedProblem,
   StudyResource,
   UserSettings,
-} from "@/types/arena";
+} from "@/types/monodot";
 
 const OFF_TOPIC_PATTERNS = [
   /\b(recipe|cooking|pizza|movie|netflix|dating|girlfriend|boyfriend|weather|stock market|crypto|bitcoin|astrology|horoscope|lyrics|write a poem)\b/i,
