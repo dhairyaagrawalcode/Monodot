@@ -768,11 +768,11 @@ export default function MyProgressPage() {
 
                 <div className="w-full h-[220px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <RadarChart data={radarData} outerRadius="72%">
+                    <RadarChart data={radarData} outerRadius="62%">
                       <PolarGrid stroke="rgba(255,255,255,0.08)" />
                       <PolarAngleAxis
                         dataKey="topic"
-                        tick={{ fill: "#a1a1aa", fontSize: 11 }}
+                        tick={{ fill: "#a1a1aa", fontSize: 10.5 }}
                       />
                       <Tooltip
                         contentStyle={{

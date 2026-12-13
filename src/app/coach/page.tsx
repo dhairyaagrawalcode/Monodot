@@ -263,7 +263,7 @@ function GuidedProblemRow({
           )}
 
           <Link
-            href={`/solve/${encodeURIComponent(problem.problemId)}?name=${encodeURIComponent(problem.name)}&rating=${problem.rating}`}
+            href={`/solve/${encodeURIComponent(problem.problemId)}?name=${encodeURIComponent(problem.name)}&rating=${problem.rating}&from=coach`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full btn-subtle text-[12px] font-medium transition-all"
           >
             <Code2 className="w-3.5 h-3.5 text-[#a1a1aa]" />
@@ -774,7 +774,7 @@ export default function TodayCoachPage() {
       ) : (
         /* ACTIVE GUIDED PLAN VIEW — Clear Step 1 -> Step 2 Flow */
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto px-6 py-6">
+          <div className="flex-1 overflow-y-auto px-6 pt-8 pb-6">
             <div className="max-w-[820px] mx-auto space-y-7 pb-4">
               {/* Calm Milestone Banner when daily goal is reached */}
               {goalComplete && (

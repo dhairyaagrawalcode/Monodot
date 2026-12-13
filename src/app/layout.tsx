@@ -1,3 +1,4 @@
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { MotionConfig } from "framer-motion";
@@ -47,10 +48,12 @@ export default function RootLayout({
         <MotionConfig reducedMotion="user">
           <ArenaProvider>
             {children}
-            <CommandPalette />
-            <HelpFeedbackModal />
-            <SupportCoffeeModal />
-            <OnboardingFlow />
+            <Suspense fallback={null}>
+              <CommandPalette />
+              <HelpFeedbackModal />
+              <SupportCoffeeModal />
+              <OnboardingFlow />
+            </Suspense>
           </ArenaProvider>
         </MotionConfig>
       </body>

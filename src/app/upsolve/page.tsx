@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Bookmark,
+  Code2,
   Eye,
   EyeOff,
   Lightbulb,
@@ -183,22 +185,22 @@ export default function BookmarksPage() {
                   setInputLinkOrId(e.target.value);
                   if (formError) setFormError(null);
                 }}
-                placeholder="1992D or https://codeforces.com/problemset/problem/1992/D"
-                className="sm:col-span-5 rounded-xl bg-[#09090b] border border-white/[0.09] focus:border-white/25 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                placeholder="ID (1992D) or CF link"
+                className="sm:col-span-4 rounded-xl bg-[#09090b] border border-white/[0.09] focus:border-white/25 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
               />
               <input
                 type="text"
                 value={inputName}
                 onChange={(e) => setInputName(e.target.value)}
-                placeholder="Problem name (optional)"
+                placeholder="Name (optional)"
                 className="sm:col-span-3 rounded-xl bg-[#09090b] border border-white/[0.09] focus:border-white/25 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
               />
               <input
                 type="text"
                 value={inputNote}
                 onChange={(e) => setInputNote(e.target.value)}
-                placeholder="Quick note (optional)"
-                className="sm:col-span-2 rounded-xl bg-[#09090b] border border-white/[0.09] focus:border-white/25 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                placeholder="Note (optional)"
+                className="sm:col-span-3 rounded-xl bg-[#09090b] border border-white/[0.09] focus:border-white/25 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
               />
               <button
                 type="submit"
@@ -362,6 +364,13 @@ export default function BookmarksPage() {
                             <span>Get a Hint</span>
                           </button>
                         )}
+                        <Link
+                          href={`/solve/${encodeURIComponent(item.problemId)}?name=${encodeURIComponent(item.name)}${item.rating ? `&rating=${item.rating}` : ""}&from=bookmarks`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full btn-subtle text-[12px] font-medium"
+                        >
+                          <Code2 className="w-3.5 h-3.5 text-[#a1a1aa]" />
+                          <span>Code</span>
+                        </Link>
                         <a
                           href={item.url}
                           target="_blank"

@@ -120,7 +120,7 @@ export function HelpFeedbackModal() {
   }[] = [
     { id: "bug", label: "Bug Report", icon: Bug },
     { id: "feature", label: "Feature Idea", icon: Lightbulb },
-    { id: "sync", label: "CF Sync Issue", icon: RefreshCw },
+    { id: "sync", label: "CF Sync", icon: RefreshCw },
     { id: "other", label: "Other", icon: MessageSquare },
   ];
 

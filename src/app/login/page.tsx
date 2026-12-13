@@ -158,13 +158,23 @@ export default function ConnectCodeforcesPage() {
                   required
                   value={googleEmail}
                   onChange={(e) => setGoogleEmail(e.target.value)}
-                  className="flex-1 rounded-lg bg-[#111114] border border-white/15 px-3 py-1.5 font-mono text-[12px] text-[#fafafa] focus:outline-none focus:border-white/40"
+                  placeholder="you@college.edu"
+                  aria-label="Your email address"
+                  autoFocus
+                  className="flex-1 rounded-lg bg-[#111114] border border-white/15 px-3 py-1.5 font-mono text-[12px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/40"
                 />
                 <button
                   type="submit"
                   className="px-3 py-1.5 rounded-lg btn-white text-[12px] font-semibold cursor-pointer"
                 >
                   Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingEmail(false)}
+                  className="px-2.5 py-1.5 rounded-lg btn-subtle text-[12px] cursor-pointer"
+                >
+                  Cancel
                 </button>
               </form>
             ) : (
@@ -175,13 +185,19 @@ export default function ConnectCodeforcesPage() {
                   title="Click to change email"
                   className="flex items-center gap-2 text-left group cursor-pointer"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0" />
+                  {googleEmail ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#10b981] shrink-0" />
+                  ) : (
+                    <span className="w-5 h-5 rounded-full bg-white/[0.08] border border-white/[0.16] text-[#d4d4d8] font-mono text-[11px] font-semibold flex items-center justify-center shrink-0">
+                      1
+                    </span>
+                  )}
                   <div>
                     <div className="text-[12px] font-medium text-[#d4d4d8] group-hover:text-white">
-                      {googleEmail ? "1. Your email" : "1. Add your email"}
+                      {googleEmail ? "1. Your email" : "Add your email"}
                     </div>
                     <div className="font-mono text-[11px] text-[#71717a]">
-                      {googleEmail || "Click to set email"}
+                      {googleEmail || "Optional · Click to set"}
                     </div>
                   </div>
                 </button>
@@ -212,13 +228,18 @@ export default function ConnectCodeforcesPage() {
 
           {/* Handle Input */}
           <div className="space-y-2">
-            <label
-              htmlFor="cf-handle-input"
-              className="block text-[12.5px] font-medium text-[#d4d4d8]"
-            >
-              Your Codeforces username
-            </label>
-            <div className="flex items-center justify-between rounded-xl bg-[#111114] border border-white/[0.1] focus-within:border-white/[0.3] px-4 py-3 transition-colors">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="cf-handle-input"
+                className="block text-[12.5px] font-medium text-[#d4d4d8]"
+              >
+                Your Codeforces username
+              </label>
+              <span className="font-mono text-[11px] text-[#52525b]">
+                codeforces.com/profile/{handle.trim() || "handle"}
+              </span>
+            </div>
+            <div className="rounded-xl bg-[#111114] border border-white/[0.1] focus-within:border-white/[0.3] px-4 py-3 transition-colors">
               <input
                 id="cf-handle-input"
                 type="text"
@@ -229,9 +250,6 @@ export default function ConnectCodeforcesPage() {
                 spellCheck={false}
                 className="bg-transparent border-0 p-0 w-full font-mono text-[14px] text-[#fafafa] placeholder:text-[#52525b] focus:ring-0 focus:outline-none"
               />
-              <span className="font-mono text-[11.5px] text-[#71717a] shrink-0 pl-2">
-                codeforces.com/profile/
-              </span>
             </div>
           </div>
 
@@ -297,7 +315,7 @@ export default function ConnectCodeforcesPage() {
                 3.
               </span>
               <p>
-                Click Connect below{" "}
+                Click <span className="text-[#fafafa]">Verify &amp; Start Practicing</span> below{" "}
                 <span className="text-[#71717a]">
                   (you can change your name back right after)
                 </span>

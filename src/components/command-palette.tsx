@@ -9,6 +9,7 @@ import {
   Bug,
   Coffee,
   EyeOff,
+  GitBranch,
   HelpCircle,
   Home,
   RefreshCw,
@@ -87,6 +88,14 @@ export function CommandPalette() {
         hint: "Practice",
         icon: Sparkles,
         onSelect: () => router.push("/coach"),
+      },
+      {
+        id: "nav-roadmap",
+        group: "Go to",
+        label: "Beginner CP Roadmap & Flowchart",
+        hint: "Guide",
+        icon: GitBranch,
+        onSelect: () => router.push("/roadmap"),
       },
       {
         id: "nav-analysis",

@@ -165,17 +165,24 @@ export default function SettingsPage() {
                       </div>
                       <div>
                         <div className="text-[13.5px] font-medium text-[#fafafa]">
-                          Google Account
+                          Email Account
                         </div>
                         <div className="font-mono text-[12px] text-[#71717a]">
-                          {profile.googleEmail}
+                          {profile.googleEmail || "Not set (Demo Workspace)"}
                         </div>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-[11.5px] text-[#d4d4d8]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
-                      Connected
-                    </span>
+                    {profile.handle !== "monodot_demo" && profile.googleEmail ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-[11.5px] text-[#d4d4d8]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                        Connected
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-[11.5px] text-[#a1a1aa]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
+                        Demo Mode
+                      </span>
+                    )}
                   </div>
 
                   <div className="py-5 flex flex-wrap items-center justify-between gap-4">

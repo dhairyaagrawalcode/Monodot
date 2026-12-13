@@ -3,13 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, Reorder, useDragControls } from "framer-motion";
 import {
   BarChart3,
   Bookmark,
   Code2,
   Coffee,
   Flame,
+  GitBranch,
+  GripVertical,
   HelpCircle,
   PanelLeftClose,
   PanelLeftOpen,
@@ -57,10 +59,121 @@ export function ArenaMark({ className = "w-7 h-7" }: { className?: string }) {
 const DEFAULT_SIDEBAR_WIDTH = 228;
 const MIN_SIDEBAR_WIDTH = 192;
 const COLLAPSED_SIDEBAR_WIDTH = 60;
+const NAV_ORDER_STORAGE_KEY = "monodot_nav_order_v1";
+const DEFAULT_NAV_ORDER = [
+  "/coach",
+  "/roadmap",
+  "/analysis",
+  "/solved",
+  "/upsolve",
+  "/settings",
+];
 
 // Persist last computed activity summary & entrance flag across AppShell remounts on route switches
 let cachedActivitySummary: ActivitySummary | null = null;
 let hasPlayedSidebarEntrance = false;
+let cachedNavOrder: string[] | null = null;
+
+interface NavItemDef {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+  tourId: string;
+}
+
+function ReorderableNavItem({
+  item,
+  active,
+  effectiveCollapsed,
+}: {
+  item: NavItemDef;
+  active: boolean;
+  effectiveCollapsed: boolean;
+}) {
+  const dragControls = useDragControls();
+  const Icon = item.icon;
+
+  return (
+    <Reorder.Item
+      value={item.href}
+      dragListener={false}
+      dragControls={dragControls}
+      layout="position"
+      transition={{ type: "spring", stiffness: 520, damping: 38 }}
+      whileDrag={{
+        scale: 1.025,
+        zIndex: 30,
+        boxShadow: "0 12px 30px rgba(0, 0, 0, 0.65)",
+      }}
+      className="group/nav relative rounded-xl list-none"
+    >
+      <div
+        className={`relative w-full h-9 pl-[13px] pr-2 rounded-xl flex items-center justify-between text-[13px] font-medium transition-colors border overflow-hidden whitespace-nowrap ${
+          active
+            ? "text-[#fafafa] bg-white/[0.08] border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+            : "text-[#a1a1aa] hover:text-[#fafafa] border-transparent hover:bg-white/[0.04]"
+        }`}
+      >
+        <Link
+          href={item.href}
+          draggable={false}
+          data-tour={item.tourId}
+          aria-current={active ? "page" : undefined}
+          title={effectiveCollapsed ? item.label : undefined}
+          className="flex items-center gap-3 min-w-0 flex-1 h-full"
+        >
+          <Icon
+            className={`w-4 h-4 shrink-0 ${
+              active ? "text-[#fafafa]" : "text-[#71717a]"
+            }`}
+          />
+          <span
+            className={`truncate transition-opacity duration-[180ms] ${
+              effectiveCollapsed ? "opacity-0" : "opacity-100"
+            }`}
+          >
+            {item.label}
+          </span>
+        </Link>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {typeof item.badge === "number" && item.badge > 0 && (
+            <>
+              <span
+                className={`absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#38bdf8] transition-opacity duration-[180ms] pointer-events-none ${
+                  effectiveCollapsed ? "opacity-100" : "opacity-0"
+                }`}
+              />
+              <span
+                className={`px-1.5 py-0.5 rounded-md bg-white/[0.07] font-mono text-[10.5px] text-[#d4d4d8] tabular-nums shrink-0 transition-opacity duration-[180ms] ${
+                  effectiveCollapsed ? "opacity-0" : "opacity-100"
+                }`}
+              >
+                {item.badge}
+              </span>
+            </>
+          )}
+
+          {!effectiveCollapsed && (
+            <button
+              type="button"
+              aria-label={`Drag to reorder ${item.label}`}
+              title="Drag to reorder"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                dragControls.start(e);
+              }}
+              className="p-1 -mr-0.5 rounded-md text-[#52525b] hover:text-[#d4d4d8] opacity-0 group-hover/nav:opacity-100 transition-opacity cursor-grab active:cursor-grabbing touch-none"
+            >
+              <GripVertical className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    </Reorder.Item>
+  );
+}
 
 export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
   const pathname = usePathname();
@@ -91,18 +204,34 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
   );
 
   // Smoothly open sidebar from closed (60px) -> saved width on fresh page load / refresh
+  // (StrictMode-safe: only mark entrance played once the width expansion actually runs)
   useEffect(() => {
-    if (!hydrated || hasPlayedSidebarEntrance) return;
-    hasPlayedSidebarEntrance = true;
+    if (!hydrated) return;
 
-    if (collapsed) {
+    if (hasPlayedSidebarEntrance) {
+      document.documentElement.style.setProperty(
+        "--arena-sidebar-w",
+        `${collapsed ? COLLAPSED_SIDEBAR_WIDTH : sidebarWidth}px`
+      );
+      if (collapsed) {
+        document.documentElement.setAttribute("data-sidebar-collapsed", "1");
+      } else {
+        document.documentElement.removeAttribute("data-sidebar-collapsed");
+      }
       setEntrancePhase("done");
       return;
     }
 
-    setEntrancePhase("opening");
+    if (collapsed) {
+      hasPlayedSidebarEntrance = true;
+      setEntrancePhase("done");
+      return;
+    }
+
     let raf = 0;
     const startTimer = window.setTimeout(() => {
+      hasPlayedSidebarEntrance = true;
+      setEntrancePhase("opening");
       raf = window.requestAnimationFrame(() => {
         document.documentElement.style.setProperty(
           "--arena-sidebar-w",
@@ -110,7 +239,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
         );
         document.documentElement.removeAttribute("data-sidebar-collapsed");
       });
-    }, 100);
+    }, 90);
 
     const doneTimer = window.setTimeout(() => {
       setEntrancePhase("done");
@@ -236,8 +365,46 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
   const streakDays = activitySummary?.currentStreak ?? 0;
   const last7Days = activitySummary?.last7Days ?? EMPTY_WEEK_DAYS;
 
-  const navItems = [
+  const [navOrder, setNavOrder] = useState<string[]>(
+    () => cachedNavOrder ?? DEFAULT_NAV_ORDER
+  );
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(NAV_ORDER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((h): h is string =>
+            DEFAULT_NAV_ORDER.includes(h)
+          );
+          const merged = [
+            ...valid,
+            ...DEFAULT_NAV_ORDER.filter((h) => !valid.includes(h)),
+          ];
+          cachedNavOrder = merged;
+          setNavOrder(merged);
+        }
+      }
+    } catch {}
+  }, []);
+
+  const persistNavOrder = useCallback((next: string[]) => {
+    cachedNavOrder = next;
+    setNavOrder(next);
+    try {
+      localStorage.setItem(NAV_ORDER_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  }, []);
+
+  const baseNavItems: NavItemDef[] = [
     { href: "/coach", label: "Today", icon: Sparkles, tourId: "nav-today" },
+    {
+      href: "/roadmap",
+      label: "Roadmap",
+      icon: GitBranch,
+      tourId: "nav-roadmap",
+    },
     {
       href: "/analysis",
       label: "My Progress",
@@ -265,6 +432,14 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
     },
   ];
 
+  const navItems = useMemo(() => {
+    const map = new Map(baseNavItems.map((item) => [item.href, item]));
+    return navOrder
+      .map((href) => map.get(href))
+      .filter((x): x is NavItemDef => Boolean(x));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navOrder, bookmarkCount]);
+
   return (
     <div className="h-screen w-full bg-[#050507] text-[#fafafa] flex p-2 overflow-hidden">
       {/* Clean, Effortless Resizable Left Navigation Rail */}
@@ -281,16 +456,16 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
               : "transition-none"
         } ${!hydrated ? "arena-prehydrate-hide" : ""}`}
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Brand Header (Logo fades smoothly out; toggle button glides into center) */}
           <div className="h-9 flex items-center justify-between pt-0.5">
             <Link
               href="/"
               title="Monodot Home"
-              aria-hidden={collapsed}
-              tabIndex={collapsed ? -1 : 0}
+              aria-hidden={effectiveCollapsed}
+              tabIndex={effectiveCollapsed ? -1 : 0}
               className={`flex items-center gap-2.5 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                collapsed
+                effectiveCollapsed
                   ? "max-w-0 opacity-0 pointer-events-none"
                   : "max-w-[160px] opacity-100 pl-1"
               }`}
@@ -303,13 +478,13 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
             <button
               type="button"
               onClick={toggleCollapsed}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               className={`h-9 rounded-xl text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.06] flex items-center justify-center transition-[width,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer shrink-0 ${
-                collapsed ? "w-11" : "w-8"
+                effectiveCollapsed ? "w-11" : "w-8"
               }`}
             >
-              {collapsed ? (
+              {effectiveCollapsed ? (
                 <PanelLeftOpen className="w-4 h-4" />
               ) : (
                 <PanelLeftClose className="w-3.5 h-3.5" />
@@ -329,7 +504,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
               <Search className="w-4 h-4 shrink-0" />
               <span
                 className={`transition-opacity duration-[180ms] ${
-                  collapsed ? "opacity-0" : "opacity-100"
+                  effectiveCollapsed ? "opacity-0" : "opacity-100"
                 }`}
               >
                 Search...
@@ -337,81 +512,47 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
             </span>
             <kbd
               className={`font-mono text-[10px] text-[#71717a] shrink-0 transition-opacity duration-[180ms] ${
-                collapsed ? "opacity-0" : "opacity-100"
+                effectiveCollapsed ? "opacity-0" : "opacity-100"
               }`}
             >
               ⌘K
             </kbd>
           </button>
 
-          {/* Simple 4-Item Primary Nav (Icons stay locked at exact X — zero jump) */}
-          <nav aria-label="Main Navigation" className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = pathname.startsWith(item.href);
-              return (
-                <Link
+          {/* Spring-Animated Reorderable Primary Nav (Zero browser link drag ghost!) */}
+          <nav aria-label="Main Navigation">
+            <Reorder.Group
+              axis="y"
+              values={navOrder}
+              onReorder={persistNavOrder}
+              className="space-y-0.5"
+            >
+              {navItems.map((item) => (
+                <ReorderableNavItem
                   key={item.href}
-                  href={item.href}
-                  data-tour={item.tourId}
-                  aria-current={active ? "page" : undefined}
-                  title={collapsed ? item.label : undefined}
-                  className={`relative w-full h-10 pl-[13px] pr-2.5 rounded-xl flex items-center justify-between text-[13.5px] font-medium transition-colors border overflow-hidden whitespace-nowrap ${
-                    active
-                      ? "text-[#fafafa] bg-white/[0.08] border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      : "text-[#a1a1aa] hover:text-[#fafafa] border-transparent hover:bg-white/[0.04]"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        active ? "text-[#fafafa]" : "text-[#71717a]"
-                      }`}
-                    />
-                    <span
-                      className={`truncate transition-opacity duration-[180ms] ${
-                        collapsed ? "opacity-0" : "opacity-100"
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-                  </div>
-                  {typeof item.badge === "number" && item.badge > 0 && (
-                    <>
-                      <span
-                        className={`absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#38bdf8] transition-opacity duration-[180ms] ${
-                          collapsed ? "opacity-100" : "opacity-0"
-                        }`}
-                      />
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md bg-white/[0.07] font-mono text-[10.5px] text-[#d4d4d8] tabular-nums shrink-0 transition-opacity duration-[180ms] ${
-                          collapsed ? "opacity-0" : "opacity-100"
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    </>
-                  )}
-                </Link>
-              );
-            })}
+                  item={item}
+                  active={pathname.startsWith(item.href)}
+                  effectiveCollapsed={effectiveCollapsed}
+                />
+              ))}
+            </Reorder.Group>
           </nav>
         </div>
 
         {/* Calm Bottom Habit Strip + Account */}
-        <div className="space-y-2.5 pt-3 border-t border-white/[0.06]">
+        <div className="space-y-2 pt-2.5 border-t border-white/[0.06]">
           <div className="space-y-0.5">
             {/* Buy Me a Coffee Support Trigger */}
             <button
               type="button"
               onClick={() => triggerCoffeeModal()}
               title="Buy Me a Coffee — Support Monodot"
-              className="w-full h-9 pl-[13px] pr-2.5 rounded-xl flex items-center gap-3 text-[12.5px] text-[#71717a] hover:text-[#fbbf24] hover:bg-white/[0.04] transition-colors overflow-hidden whitespace-nowrap cursor-pointer"
+              className="w-full h-8 pl-[13px] pr-2.5 rounded-xl flex items-center gap-3 text-[12.5px] text-[#71717a] hover:text-[#fbbf24] hover:bg-white/[0.04] transition-colors overflow-hidden whitespace-nowrap cursor-pointer"
             >
               <Coffee className="w-4 h-4 shrink-0" />
               <span
                 className={`truncate transition-opacity duration-[180ms] ${
-                  collapsed ? "opacity-0" : "opacity-100"
+                  effectiveCollapsed ? "opacity-0" : "opacity-100"
                 }`}
               >
                 Buy Me a Coffee
@@ -424,12 +565,12 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
               data-tour="help-btn"
               onClick={() => triggerHelpModal("issue")}
               title="Help & Report an Issue"
-              className="w-full h-9 pl-[13px] pr-2.5 rounded-xl flex items-center gap-3 text-[12.5px] text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.04] transition-colors overflow-hidden whitespace-nowrap cursor-pointer"
+              className="w-full h-8 pl-[13px] pr-2.5 rounded-xl flex items-center gap-3 text-[12.5px] text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.04] transition-colors overflow-hidden whitespace-nowrap cursor-pointer"
             >
               <HelpCircle className="w-4 h-4 shrink-0" />
               <span
                 className={`truncate transition-opacity duration-[180ms] ${
-                  collapsed ? "opacity-0" : "opacity-100"
+                  effectiveCollapsed ? "opacity-0" : "opacity-100"
                 }`}
               >
                 Help &amp; Issues
@@ -479,11 +620,11 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
                 {/* Collapsed compact streak badge */}
                 <Link
                   href="/coach"
-                  tabIndex={collapsed ? 0 : -1}
-                  aria-hidden={!collapsed}
+                  tabIndex={effectiveCollapsed ? 0 : -1}
+                  aria-hidden={!effectiveCollapsed}
                   title={`Today's Goal: ${solvedToday} of ${dailyGoal} solved · ${streakDays}d streak`}
                   className={`absolute inset-0 flex flex-col items-center justify-center gap-0.5 transition-opacity duration-[180ms] ${
-                    collapsed
+                    effectiveCollapsed
                       ? "opacity-100 pointer-events-auto"
                       : "opacity-0 pointer-events-none"
                   }`}
@@ -500,9 +641,9 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
 
                 {/* Expanded full habit card (fixed min-width so dots never squish during width glide) */}
                 <div
-                  aria-hidden={collapsed}
+                  aria-hidden={effectiveCollapsed}
                   className={`p-3 space-y-2.5 min-w-[176px] whitespace-nowrap transition-opacity duration-[180ms] ${
-                    collapsed
+                    effectiveCollapsed
                       ? "opacity-0 pointer-events-none"
                       : "opacity-100 pointer-events-auto"
                   }`}
@@ -600,7 +741,7 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
                   </div>
                   <div
                     className={`min-w-0 transition-opacity duration-[180ms] ${
-                      collapsed ? "opacity-0" : "opacity-100"
+                      effectiveCollapsed ? "opacity-0" : "opacity-100"
                     }`}
                   >
                     <div className="font-mono text-[12px] text-[#fafafa] font-medium truncate">
@@ -612,23 +753,22 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
                   </div>
                 </a>
 
-                <button
-                  type="button"
-                  onClick={syncCodeforcesNow}
-                  disabled={isSyncing}
-                  tabIndex={collapsed ? -1 : 0}
-                  title="Refresh Codeforces data"
-                  aria-label="Refresh Codeforces data"
-                  className={`w-7 h-7 rounded-lg text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.07] flex items-center justify-center transition-[opacity,background-color,color] duration-[180ms] cursor-pointer disabled:opacity-50 shrink-0 ${
-                    collapsed ? "opacity-0 pointer-events-none" : "opacity-100"
-                  }`}
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${
-                      isSyncing ? "animate-spin text-[#fafafa]" : ""
-                    }`}
-                  />
-                </button>
+                {!effectiveCollapsed && (
+                  <button
+                    type="button"
+                    onClick={syncCodeforcesNow}
+                    disabled={isSyncing}
+                    title="Refresh Codeforces data"
+                    aria-label="Refresh Codeforces data"
+                    className="w-7 h-7 rounded-lg text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.07] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        isSyncing ? "animate-spin text-[#fafafa]" : ""
+                      }`}
+                    />
+                  </button>
+                )}
               </motion.div>
             )}
           </div>
