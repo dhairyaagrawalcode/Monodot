@@ -36,6 +36,7 @@ import {
   Sparkles,
   Terminal,
   Trash2,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
@@ -80,6 +81,63 @@ interface LiveAdminOverview {
     totalTickets: number;
     estimatedAiCostUsd: number;
   };
+  investor?: {
+    retention: {
+      d1Pct: number | null;
+      d7Pct: number | null;
+      d30Pct: number | null;
+      d1Eligible: number;
+      d7Eligible: number;
+      d30Eligible: number;
+      cohorts: {
+        weekLabel: string;
+        cohortSize: number;
+        d1Pct: number | null;
+        d7Pct: number | null;
+        d30Pct: number | null;
+      }[];
+    };
+    funnel: {
+      step: string;
+      count: number;
+      pct: number;
+    }[];
+    learningImpact: {
+      postJoinSolvesTotal: number;
+      avgRatingGainSinceJoin: number;
+      improvedRatingUsersPct: number;
+      weeklyActiveSolvers: number;
+    };
+    growth: {
+      newUsersThis7d: number;
+      newUsersPrev7d: number;
+      wowGrowthPct: number | null;
+      campuses: {
+        campus: string;
+        users: number;
+        sharePct: number;
+        postJoinSolves: number;
+        avgRating: number;
+      }[];
+    };
+    unitEconomics: {
+      promptsToday: number;
+      freeDailyQuotaLimit: number;
+      freeQuotaUsedPct: number;
+      avgPromptsPerActiveUser30d: number;
+      paidCostPerPromptUsd: number;
+      estimatedPaidCostPerActiveUserUsd: number;
+      projectedGrossMarginInr199Pct: number;
+      projectedGrossMarginUsd5Pct: number;
+      currentMonthlyBurnUsd: number;
+    };
+    featureAdoption: {
+      coachPrompts30d: number;
+      optimizerRuns30d: number;
+      optimizerUsers: number;
+      syncs30d: number;
+    };
+  };
   dailySeries: {
     day: string;
     dateKey: string;
@@ -90,8 +148,13 @@ interface LiveAdminOverview {
   }[];
   topTopics: { topic: string; count: number }[];
   users: (AdminVerificationLog & {
+    college?: string;
     rating?: number;
+    baselineRating?: number;
+    ratingGainSinceJoin?: number;
     solvedCount?: number;
+    postJoinSolves?: number;
+    activeDaysCount?: number;
     momentumDelta?: number;
   })[];
   tickets: SupportTicket[];
@@ -100,6 +163,7 @@ interface LiveAdminOverview {
 
 type AdminSection =
   | "overview"
+  | "investor"
   | "users"
   | "tickets"
   | "ai"
@@ -520,25 +584,76 @@ export default function AdminOperationsConsolePage() {
   const handleExportInvestorCsv = () => {
     if (!liveOverview) return;
     const k = liveOverview.kpis;
-    const rows = [
+    const inv = liveOverview.investor;
+    const fmtPct = (v: number | null | undefined) =>
+      typeof v === "number" ? `${v}%` : "N/A";
+    const rows: string[][] = [
+      ["MONODOT INVESTOR DATA ROOM", new Date().toISOString().slice(0, 10)],
       ["Metric", "Value"],
-      ["Total Connected Users", String(k.totalUsers)],
+      ["Total Verified Users", String(k.totalUsers)],
       ["DAU (24h)", String(k.dau)],
-      ["WAU (7d)", String(k.wau)],
+      ["WAU (7d / Weekly Active Solvers)", String(k.wau)],
       ["MAU (30d)", String(k.mau)],
       ["DAU/MAU Stickiness (%)", `${k.stickinessPct}%`],
-      ["Avg CF Rating", String(k.avgRating)],
-      ["Avg Rating Momentum Delta", String(k.avgMomentumDelta)],
-      ["Total Solved Problems Tracked", String(k.totalSolvedAcrossUsers)],
-      ["AI Coach Prompts (30d)", String(k.totalPrompts30d)],
-      ["Gemini Live Rate (%)", `${k.geminiLiveRatePct}%`],
-      ["Avg AI Latency (ms)", String(k.avgAiLatencyMs)],
-      ["CF API Cache Hit Rate (%)", `${k.cacheHitRatePct}%`],
-      ["Estimated AI Cost (USD)", `$${k.estimatedAiCostUsd.toFixed(2)}`],
-      ["Open Support Tickets", String(k.openTickets)],
-      ["Total Support Tickets", String(k.totalTickets)],
+      ["New Users (Last 7d)", String(inv?.growth.newUsersThis7d ?? 0)],
+      ["WoW User Growth (%)", fmtPct(inv?.growth.wowGrowthPct)],
+      ["D1 Retention (%)", fmtPct(inv?.retention.d1Pct)],
+      ["D7 Retention (%)", fmtPct(inv?.retention.d7Pct)],
+      ["D30 Retention (%)", fmtPct(inv?.retention.d30Pct)],
+      [
+        "Problems Solved Post-Join (Monodot-Attributed)",
+        String(inv?.learningImpact.postJoinSolvesTotal ?? 0),
+      ],
+      [
+        "Avg Rating Gain Since Joining",
+        `${inv?.learningImpact.avgRatingGainSinceJoin ?? 0}`,
+      ],
+      [
+        "Users Who Improved Rating (%)",
+        `${inv?.learningImpact.improvedRatingUsersPct ?? 0}%`,
+      ],
+      ["AI Coach Prompts (30d)", String(inv?.featureAdoption.coachPrompts30d ?? k.totalPrompts30d)],
+      ["Code Optimizer Runs (30d)", String(inv?.featureAdoption.optimizerRuns30d ?? 0)],
+      [
+        "Avg Prompts / Active User / 30d",
+        String(inv?.unitEconomics.avgPromptsPerActiveUser30d ?? 0),
+      ],
+      [
+        "Paid AI Cost / Active User / Mo (USD)",
+        `$${(inv?.unitEconomics.estimatedPaidCostPerActiveUserUsd ?? 0).toFixed(4)}`,
+      ],
+      [
+        "Projected Gross Margin @ INR 199/mo (%)",
+        `${inv?.unitEconomics.projectedGrossMarginInr199Pct ?? 99}%`,
+      ],
+      [
+        "Projected Gross Margin @ USD 5/mo (%)",
+        `${inv?.unitEconomics.projectedGrossMarginUsd5Pct ?? 99}%`,
+      ],
+      ["Current Infra Burn (USD/mo)", "$0.00"],
       ["", ""],
-      ["Date", "Prompts", "CF Syncs", "Active Users", "Avg AI Latency (ms)"],
+      ["ACTIVATION FUNNEL", "Users", "Conversion (%)"],
+      ...(inv?.funnel ?? []).map((f) => [f.step, String(f.count), `${f.pct}%`]),
+      ["", ""],
+      ["WEEKLY COHORT RETENTION", "Cohort Size", "D1", "D7", "D30"],
+      ...(inv?.retention.cohorts ?? []).map((c) => [
+        c.weekLabel,
+        String(c.cohortSize),
+        fmtPct(c.d1Pct),
+        fmtPct(c.d7Pct),
+        fmtPct(c.d30Pct),
+      ]),
+      ["", ""],
+      ["CAMPUS DISTRIBUTION", "Users", "Share (%)", "Post-Join Solves", "Avg Rating"],
+      ...(inv?.growth.campuses ?? []).map((c) => [
+        c.campus,
+        String(c.users),
+        `${c.sharePct}%`,
+        String(c.postJoinSolves),
+        String(c.avgRating),
+      ]),
+      ["", ""],
+      ["DAILY TELEMETRY", "Prompts", "CF Syncs", "Active Users", "Avg AI Latency (ms)"],
       ...liveOverview.dailySeries.map((d) => [
         d.dateKey,
         String(d.prompts),
@@ -552,7 +667,7 @@ export default function AdminOperationsConsolePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `monodot-investor-metrics-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `monodot-investor-data-room-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -738,27 +853,33 @@ export default function AdminOperationsConsolePage() {
     }[];
   }[] = [
     {
-      heading: "Operations",
+      heading: "Business & Growth",
       items: [
-        { id: "overview", label: "Overview", icon: Activity },
+        { id: "overview", label: "Dashboard", icon: Activity },
+        { id: "investor", label: "Growth & Pitch Data", icon: TrendingUp },
+      ],
+    },
+    {
+      heading: "Students & Support",
+      items: [
         {
           id: "users",
-          label: "Users & Handles",
+          label: "All Students",
           icon: Users,
           badge: pendingCount > 0 ? pendingCount : undefined,
         },
         {
           id: "tickets",
-          label: "Support & Issues",
+          label: "Help & Bug Reports",
           icon: MessageSquareWarning,
           badge: openTicketsCount > 0 ? openTicketsCount : undefined,
         },
       ],
     },
     {
-      heading: "AI & Content",
+      heading: "Product Controls",
       items: [
-        { id: "ai", label: "AI Coach Controls", icon: Bot },
+        { id: "ai", label: "AI Coach Settings", icon: Bot },
         {
           id: "library",
           label: "Study Library",
@@ -771,15 +892,10 @@ export default function AdminOperationsConsolePage() {
           icon: Megaphone,
           badge: featuredPrompts.length,
         },
-      ],
-    },
-    {
-      heading: "Platform",
-      items: [
-        { id: "flags", label: "Feature Flags", icon: Flag },
+        { id: "flags", label: "Site Controls", icon: Flag },
         {
           id: "audit",
-          label: "Audit & Health",
+          label: "Activity & Health",
           icon: ScrollText,
           badge: effectiveAuditLogs.length,
         },
@@ -1088,79 +1204,88 @@ export default function AdminOperationsConsolePage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-[15px] font-semibold text-[#fafafa]">
-                      Live Product &amp; Fundraising Telemetry
+                      Monodot Live Summary
                     </h2>
                     <p className="text-[12px] text-[#71717a]">
-                      Real-time metrics queried directly from Supabase Postgres — zero dummy data.
+                      Real-time student activity, progress, and system health directly from your database.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleExportInvestorCsv}
-                    disabled={!liveOverview}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-40"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Export Investor CSV</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSection("investor")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>Open Pitch Data</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportInvestorCsv}
+                      disabled={!liveOverview}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-40"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download Report (CSV)</span>
+                    </button>
+                  </div>
                 </div>
 
                 <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 pb-5 border-b border-white/[0.065]">
                   <div className="space-y-1">
                     <div className="text-[12px] text-[#71717a]">
-                      Connected Users (DAU / MAU)
+                      Total Students
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="text-[26px] font-semibold tracking-[-0.03em] tabular-nums">
                         {liveOverview?.kpis.totalUsers ?? verifiedUsersCount}
                       </span>
                       <span className="text-[11.5px] text-[#34d399] tabular-nums">
-                        {liveOverview?.kpis.stickinessPct ?? 0}% sticky
+                        {liveOverview?.kpis.stickinessPct ?? 0}% daily return
                       </span>
                     </div>
                     <div className="text-[12px] text-[#a1a1aa] tabular-nums">
-                      {liveOverview?.kpis.dau ?? 0} DAU · {liveOverview?.kpis.wau ?? 0} WAU · {liveOverview?.kpis.mau ?? 0} MAU
+                      {liveOverview?.kpis.dau ?? 0} today · {liveOverview?.kpis.wau ?? 0} this week · {liveOverview?.kpis.mau ?? 0} this month
                     </div>
                   </div>
 
                   <div className="lg:pl-5 lg:border-l lg:border-white/[0.07] space-y-1">
                     <div className="text-[12px] text-[#71717a]">
-                      Product ROI (Avg Momentum)
+                      Solved After Joining
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="text-[26px] font-semibold tracking-[-0.03em] tabular-nums">
-                        {(liveOverview?.kpis.avgMomentumDelta ?? 0) >= 0 ? "+" : ""}
-                        {liveOverview?.kpis.avgMomentumDelta ?? 0}
+                        {(liveOverview?.investor?.learningImpact.postJoinSolvesTotal ?? 0).toLocaleString()}
                       </span>
                       <span className="text-[11.5px] text-[#38bdf8] tabular-nums">
-                        avg CF {liveOverview?.kpis.avgRating ?? 0}
+                        avg rating {liveOverview?.kpis.avgRating ?? 0}
                       </span>
                     </div>
                     <div className="text-[12px] text-[#71717a] tabular-nums">
-                      {(liveOverview?.kpis.totalSolvedAcrossUsers ?? 0).toLocaleString()} solves tracked
+                      {(liveOverview?.kpis.totalSolvedAcrossUsers ?? 0).toLocaleString()} total CF solves synced
                     </div>
                   </div>
 
                   <div className="lg:pl-5 lg:border-l lg:border-white/[0.07] space-y-1">
                     <div className="text-[12px] text-[#71717a]">
-                      AI Coach &amp; Cache Efficiency (30d)
+                      AI Questions Asked (30 Days)
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="text-[26px] font-semibold tracking-[-0.03em] tabular-nums">
                         {liveOverview?.kpis.totalPrompts30d ?? 0}
                       </span>
                       <span className="text-[11.5px] text-[#34d399] tabular-nums">
-                        {liveOverview?.kpis.cacheHitRatePct ?? 0}% cache hit
+                        {liveOverview?.kpis.cacheHitRatePct ?? 0}% fast cache
                       </span>
                     </div>
                     <div className="text-[12px] text-[#71717a] tabular-nums">
-                      {liveOverview?.kpis.geminiLiveRatePct ?? 100}% Gemini live · {liveOverview?.kpis.totalSyncs30d ?? 0} syncs
+                      {liveOverview?.kpis.geminiLiveRatePct ?? 100}% AI uptime · {liveOverview?.kpis.totalSyncs30d ?? 0} CF syncs
                     </div>
                   </div>
 
                   <div className="lg:pl-5 lg:border-l lg:border-white/[0.07] space-y-1">
                     <div className="text-[12px] text-[#71717a]">
-                      Unit Economics &amp; DB Health
+                      Monthly Running Cost
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="text-[26px] font-semibold tracking-[-0.03em] tabular-nums">
@@ -1171,7 +1296,7 @@ export default function AdminOperationsConsolePage() {
                       </span>
                     </div>
                     <div className="text-[12px] text-[#71717a] tabular-nums">
-                      {liveOverview?.kpis.openTickets ?? openTicketsCount} open tickets · {liveOverview?.kpis.avgAiLatencyMs ?? 0}ms AI avg
+                      {liveOverview?.kpis.openTickets ?? openTicketsCount} open bug reports · {liveOverview?.kpis.avgAiLatencyMs ?? 0}ms AI speed
                     </div>
                   </div>
                 </section>
@@ -1423,6 +1548,424 @@ export default function AdminOperationsConsolePage() {
             )}
 
             {/* ============================================================
+                1B. INVESTOR & GROWTH (VC-GRADE RETENTION, FUNNEL, IMPACT & UNIT ECONOMICS)
+            ============================================================ */}
+            {section === "investor" && (
+              <section className="space-y-6">
+                {/* Header strip */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0e0e12] border border-white/[0.08] px-5 py-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[#10b981]" />
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-[#10b981]">
+                        Live Growth &amp; Fundraising Report
+                      </span>
+                    </div>
+                    <p className="text-[12.5px] text-[#a1a1aa] mt-1">
+                      Every number an investor asks for — student return rate, drop-off funnel, real rating improvement, campus spread, and profit margins.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportInvestorCsv}
+                    disabled={!liveOverview}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full btn-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Pitch Report (CSV)</span>
+                  </button>
+                </div>
+
+                {/* Top 4 Plain-English Pitch KPIs */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Active Weekly */}
+                  <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-1.5">
+                    <div className="text-[11.5px] font-medium text-[#71717a]">
+                      Active Students This Week
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[28px] font-semibold tracking-[-0.03em] text-[#fafafa] tabular-nums">
+                        {liveOverview?.investor?.learningImpact.weeklyActiveSolvers ??
+                          liveOverview?.kpis.wau ??
+                          0}
+                      </span>
+                      <span className="font-mono text-[12px] text-[#38bdf8]">
+                        {liveOverview?.kpis.stickinessPct ?? 0}% daily habit
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[#71717a]">
+                      {liveOverview?.kpis.dau ?? 0} active today · {liveOverview?.kpis.mau ?? 0} this month
+                    </p>
+                  </div>
+
+                  {/* Return Rate */}
+                  <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-1.5">
+                    <div className="text-[11.5px] font-medium text-[#71717a]">
+                      Students Coming Back
+                    </div>
+                    <div className="flex items-baseline gap-2 font-mono text-[20px] font-semibold text-[#fafafa] tabular-nums pt-1">
+                      <span className="text-[#10b981]" title="Came back next day">
+                        {liveOverview?.investor?.retention.d1Pct !== null &&
+                        liveOverview?.investor?.retention.d1Pct !== undefined
+                          ? `${liveOverview.investor.retention.d1Pct}%`
+                          : "—"}
+                      </span>
+                      <span className="text-[#52525b]">/</span>
+                      <span className="text-[#38bdf8]" title="Came back after 7 days">
+                        {liveOverview?.investor?.retention.d7Pct !== null &&
+                        liveOverview?.investor?.retention.d7Pct !== undefined
+                          ? `${liveOverview.investor.retention.d7Pct}%`
+                          : "—"}
+                      </span>
+                      <span className="text-[#52525b]">/</span>
+                      <span className="text-[#d4d4d8]" title="Came back after 30 days">
+                        {liveOverview?.investor?.retention.d30Pct !== null &&
+                        liveOverview?.investor?.retention.d30Pct !== undefined
+                          ? `${liveOverview.investor.retention.d30Pct}%`
+                          : "—"}
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[#71717a]">
+                      Next Day / After 1 Week / After 1 Month
+                    </p>
+                  </div>
+
+                  {/* Real Improvement */}
+                  <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-1.5">
+                    <div className="text-[11.5px] font-medium text-[#71717a]">
+                      Solved After Joining Monodot
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[28px] font-semibold tracking-[-0.03em] text-[#fafafa] tabular-nums">
+                        {liveOverview?.investor?.learningImpact.postJoinSolvesTotal ?? 0}
+                      </span>
+                      <span className="font-mono text-[12px] text-[#10b981]">
+                        {(liveOverview?.investor?.learningImpact.avgRatingGainSinceJoin ?? 0) >= 0
+                          ? `+${liveOverview?.investor?.learningImpact.avgRatingGainSinceJoin ?? 0}`
+                          : liveOverview?.investor?.learningImpact.avgRatingGainSinceJoin}{" "}
+                        rating gain
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[#71717a]">
+                      Excludes old CF solves ·{" "}
+                      {liveOverview?.investor?.learningImpact.improvedRatingUsersPct ?? 0}% improved rating
+                    </p>
+                  </div>
+
+                  {/* Weekly New Signups */}
+                  <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-1.5">
+                    <div className="text-[11.5px] font-medium text-[#71717a]">
+                      New Students This Week
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[28px] font-semibold tracking-[-0.03em] text-[#fafafa] tabular-nums">
+                        +{liveOverview?.investor?.growth.newUsersThis7d ?? 0}
+                      </span>
+                      <span className="font-mono text-[12px] text-[#10b981]">
+                        {liveOverview?.investor?.growth.wowGrowthPct !== null &&
+                        liveOverview?.investor?.growth.wowGrowthPct !== undefined
+                          ? `${liveOverview.investor.growth.wowGrowthPct >= 0 ? "+" : ""}${liveOverview.investor.growth.wowGrowthPct}% vs last wk`
+                          : "First week"}
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[#71717a]">
+                      Last week: {liveOverview?.investor?.growth.newUsersPrev7d ?? 0} · All-time:{" "}
+                      {liveOverview?.kpis.totalUsers ?? 0}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Row 2: Student Journey Funnel + Weekly Return Rate */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Student Journey Funnel */}
+                  <div className="lg:col-span-6 rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
+                    <div>
+                      <h3 className="text-[14.5px] font-semibold text-[#fafafa]">
+                        Student Journey (Where Users Drop Off)
+                      </h3>
+                      <p className="text-[12px] text-[#71717a]">
+                        How many students move from connecting Codeforces to building a real habit
+                      </p>
+                    </div>
+                    <div className="space-y-3">
+                      {(liveOverview?.investor?.funnel ?? []).map((stage, idx) => (
+                        <div key={stage.step} className="space-y-1">
+                          <div className="flex items-center justify-between text-[12.5px]">
+                            <span className="text-[#d4d4d8]">
+                              <span className="font-mono text-[#52525b] mr-2">
+                                0{idx + 1}
+                              </span>
+                              {stage.step}
+                            </span>
+                            <span className="font-mono text-[12px] text-[#fafafa] tabular-nums">
+                              {stage.count}{" "}
+                              <span className="text-[#71717a]">({stage.pct}%)</span>
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-white/[0.05] overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${Math.max(stage.pct, stage.count > 0 ? 4 : 0)}%`,
+                                background:
+                                  idx === 0
+                                    ? "#fafafa"
+                                    : idx === 1
+                                      ? "#d4d4d8"
+                                      : idx === 2
+                                        ? "#38bdf8"
+                                        : idx === 3
+                                          ? "#10b981"
+                                          : "#f59e0b",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Weekly Return Rate Table */}
+                  <div className="lg:col-span-6 rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
+                    <div>
+                      <h3 className="text-[14.5px] font-semibold text-[#fafafa]">
+                        Return Rate by Signup Week
+                      </h3>
+                      <p className="text-[12px] text-[#71717a]">
+                        What % of each week&apos;s new students came back later (— means too early to measure)
+                      </p>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-white/[0.06] font-mono text-[11px] text-[#71717a]">
+                            <th className="py-2 pr-3 font-normal">Joined Week</th>
+                            <th className="py-2 px-3 font-normal">Students</th>
+                            <th className="py-2 px-3 font-normal text-right">Next Day</th>
+                            <th className="py-2 px-3 font-normal text-right">Week 1</th>
+                            <th className="py-2 pl-3 font-normal text-right">Month 1</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.05] text-[12.5px]">
+                          {(liveOverview?.investor?.retention.cohorts ?? []).map(
+                            (c) => (
+                              <tr key={c.weekLabel}>
+                                <td className="py-2.5 pr-3 text-[#d4d4d8]">
+                                  {c.weekLabel}
+                                </td>
+                                <td className="py-2.5 px-3 font-mono text-[#a1a1aa] tabular-nums">
+                                  {c.cohortSize}
+                                </td>
+                                {[c.d1Pct, c.d7Pct, c.d30Pct].map((val, i) => (
+                                  <td
+                                    key={i}
+                                    className="py-2.5 px-3 text-right font-mono tabular-nums"
+                                  >
+                                    {val === null ? (
+                                      <span className="text-[#52525b]">—</span>
+                                    ) : (
+                                      <span
+                                        className={`inline-block px-2 py-0.5 rounded-md text-[11.5px] ${
+                                          val >= 40
+                                            ? "bg-[#10b981]/15 text-[#10b981]"
+                                            : val >= 20
+                                              ? "bg-[#38bdf8]/15 text-[#38bdf8]"
+                                              : "bg-white/[0.06] text-[#a1a1aa]"
+                                        }`}
+                                      >
+                                        {val}%
+                                      </span>
+                                    )}
+                                  </td>
+                                ))}
+                              </tr>
+                            )
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 3: Campus Distribution + Unit Economics */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Campus Distribution */}
+                  <div className="lg:col-span-6 rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
+                    <div>
+                      <h3 className="text-[14.5px] font-semibold text-[#fafafa]">
+                        College & Campus Distribution
+                      </h3>
+                      <p className="text-[12px] text-[#71717a]">
+                        Tracked from onboarding & Codeforces organization — proves campus wedge traction
+                      </p>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-white/[0.06] font-mono text-[11px] text-[#71717a]">
+                            <th className="py-2 pr-3 font-normal">Campus</th>
+                            <th className="py-2 px-3 font-normal text-right">Users</th>
+                            <th className="py-2 px-3 font-normal text-right">Share</th>
+                            <th className="py-2 px-3 font-normal text-right">Post-Join AC</th>
+                            <th className="py-2 pl-3 font-normal text-right">Avg Rating</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.05] text-[12.5px]">
+                          {(liveOverview?.investor?.growth.campuses ?? []).length ===
+                          0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="py-6 text-center text-[#71717a]"
+                              >
+                                No campus data recorded yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            (liveOverview?.investor?.growth.campuses ?? []).map(
+                              (c) => (
+                                <tr key={c.campus}>
+                                  <td className="py-2.5 pr-3 text-[#fafafa] font-medium truncate max-w-[180px]">
+                                    {c.campus}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono text-[#d4d4d8] tabular-nums">
+                                    {c.users}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono text-[#a1a1aa] tabular-nums">
+                                    {c.sharePct}%
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono text-[#10b981] tabular-nums">
+                                    +{c.postJoinSolves}
+                                  </td>
+                                  <td className="py-2.5 pl-3 text-right font-mono text-[#38bdf8] tabular-nums">
+                                    {c.avgRating || "—"}
+                                  </td>
+                                </tr>
+                              )
+                            )
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Cost & Profit Model */}
+                  <div className="lg:col-span-6 rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
+                    <div>
+                      <h3 className="text-[14.5px] font-semibold text-[#fafafa]">
+                        AI Cost, Quota &amp; Profit Model
+                      </h3>
+                      <p className="text-[12px] text-[#71717a]">
+                        What each student costs on paid Gemini AI vs. your profit if you launch a Pro plan
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-[#09090b] border border-white/[0.06] p-3.5">
+                        <div className="text-[11px] text-[#71717a]">
+                          Cost per Student (Paid AI)
+                        </div>
+                        <div className="font-mono text-[20px] font-semibold text-[#fafafa] mt-1 tabular-nums">
+                          $
+                          {(
+                            liveOverview?.investor?.unitEconomics
+                              .estimatedPaidCostPerActiveUserUsd ?? 0
+                          ).toFixed(4)}
+                          <span className="text-[11px] text-[#71717a] font-normal">
+                            /mo
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#71717a] mt-0.5">
+                          Avg {liveOverview?.investor?.unitEconomics.avgPromptsPerActiveUser30d ?? 0}{" "}
+                          prompts/student · $0 on free tier
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[#09090b] border border-white/[0.06] p-3.5">
+                        <div className="text-[11px] text-[#71717a]">
+                          Profit Margin (if Pro)
+                        </div>
+                        <div className="font-mono text-[20px] font-semibold text-[#10b981] mt-1 tabular-nums">
+                          {liveOverview?.investor?.unitEconomics
+                            .projectedGrossMarginInr199Pct ?? 99}
+                          %
+                        </div>
+                        <div className="text-[11px] text-[#71717a] mt-0.5">
+                          At ₹199/mo ·{" "}
+                          {liveOverview?.investor?.unitEconomics
+                            .projectedGrossMarginUsd5Pct ?? 99}
+                          % at $5/mo
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Free Quota Headroom */}
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="text-[#a1a1aa]">
+                          Today&apos;s Free AI Limit Used
+                        </span>
+                        <span className="font-mono text-[#fafafa] tabular-nums">
+                          {liveOverview?.investor?.unitEconomics.promptsToday ?? 0} /{" "}
+                          {liveOverview?.investor?.unitEconomics.freeDailyQuotaLimit ??
+                            1500}{" "}
+                          ({liveOverview?.investor?.unitEconomics.freeQuotaUsedPct ?? 0}
+                          %)
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#38bdf8] transition-all duration-500"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                liveOverview?.investor?.unitEconomics
+                                  .freeQuotaUsedPct ?? 0,
+                                (liveOverview?.investor?.unitEconomics.promptsToday ??
+                                  0) > 0
+                                  ? 2
+                                  : 0
+                              )
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Feature Adoption Pills */}
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                        <div className="font-mono text-[10px] text-[#71717a]">
+                          COACH (30D)
+                        </div>
+                        <div className="font-mono text-[15px] font-semibold text-[#fafafa] tabular-nums">
+                          {liveOverview?.investor?.featureAdoption.coachPrompts30d ?? 0}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                        <div className="font-mono text-[10px] text-[#71717a]">
+                          OPTIMIZER (30D)
+                        </div>
+                        <div className="font-mono text-[15px] font-semibold text-[#fafafa] tabular-nums">
+                          {liveOverview?.investor?.featureAdoption.optimizerRuns30d ?? 0}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                        <div className="font-mono text-[10px] text-[#71717a]">
+                          CF SYNCS (30D)
+                        </div>
+                        <div className="font-mono text-[15px] font-semibold text-[#fafafa] tabular-nums">
+                          {liveOverview?.investor?.featureAdoption.syncs30d ?? 0}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* ============================================================
                 2. USERS & HANDLES (WITH SLIDE-OVER INSPECTOR DRAWER)
             ============================================================ */}
             {section === "users" && (
@@ -1473,21 +2016,27 @@ export default function AdminOperationsConsolePage() {
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-white/[0.06] font-mono text-[11px] text-[#71717a]">
-                          <th className="py-3 px-5 font-normal">Handle</th>
-                          <th className="py-3 px-4 font-normal">Email</th>
+                          <th className="py-3 px-5 font-normal">Student &amp; Campus</th>
                           <th className="py-3 px-4 font-normal">Rating</th>
+                          <th className="py-3 px-4 font-normal">Solved Here</th>
                           <th className="py-3 px-4 font-normal">
                             Prompts Today
                           </th>
                           <th className="py-3 px-4 font-normal">Status</th>
                           <th className="py-3 px-5 font-normal text-right">
-                            Inspect
+                            Details
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/[0.055] text-[13px]">
                         {filteredUsers.map((u) => {
                           const isVerified = u.status === "Verified";
+                          const extra = u as typeof u & {
+                            college?: string;
+                            ratingGainSinceJoin?: number;
+                            postJoinSolves?: number;
+                            activeDaysCount?: number;
+                          };
                           return (
                             <tr
                               key={u.id}
@@ -1498,14 +2047,41 @@ export default function AdminOperationsConsolePage() {
                                   : "hover:bg-white/[0.025]"
                               }`}
                             >
-                              <td className="py-3.5 px-5 font-mono text-[#fafafa] font-medium">
-                                {u.handle}
-                              </td>
-                              <td className="py-3.5 px-4 text-[#a1a1aa]">
-                                {u.email}
+                              <td className="py-3.5 px-5">
+                                <div className="font-mono text-[#fafafa] font-medium">
+                                  {u.handle}
+                                </div>
+                                <div className="text-[11.5px] text-[#71717a] truncate max-w-[200px]">
+                                  {extra.college && extra.college !== "Organic / Unspecified"
+                                    ? extra.college
+                                    : u.email !== "—"
+                                      ? u.email
+                                      : "Organic"}
+                                </div>
                               </td>
                               <td className="py-3.5 px-4 font-mono text-[12px] text-[#a1a1aa]">
-                                {u.ratingLabel}
+                                <span>{u.ratingLabel}</span>
+                                {typeof extra.ratingGainSinceJoin === "number" &&
+                                  extra.ratingGainSinceJoin !== 0 && (
+                                    <span
+                                      className={`ml-1.5 text-[11px] ${
+                                        extra.ratingGainSinceJoin > 0
+                                          ? "text-[#10b981]"
+                                          : "text-[#fb7185]"
+                                      }`}
+                                    >
+                                      {extra.ratingGainSinceJoin > 0 ? "+" : ""}
+                                      {extra.ratingGainSinceJoin}
+                                    </span>
+                                  )}
+                              </td>
+                              <td className="py-3.5 px-4 font-mono text-[12px] text-[#10b981] tabular-nums">
+                                +{extra.postJoinSolves ?? 0}
+                                {typeof extra.activeDaysCount === "number" && (
+                                  <span className="text-[#71717a] ml-1.5">
+                                    ({extra.activeDaysCount}d)
+                                  </span>
+                                )}
                               </td>
                               <td className="py-3.5 px-4 font-mono text-[12px] text-[#d4d4d8] tabular-nums">
                                 {u.promptsToday ?? 0} /{" "}
@@ -1738,11 +2314,11 @@ export default function AdminOperationsConsolePage() {
                           }}
                           className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 font-mono text-[12.5px] text-[#fafafa]"
                         >
-                          <option value="gemini-2.5-flash">
-                            gemini-2.5-flash (Recommended)
+                          <option value="gemini-3.5-flash-lite">
+                            gemini-3.5-flash-lite (Active · Fastest)
                           </option>
-                          <option value="gemini-2.5-flash-lite">
-                            gemini-2.5-flash-lite (Fastest)
+                          <option value="gemini-3.5-flash">
+                            gemini-3.5-flash (Higher Reasoning)
                           </option>
                         </select>
                       </div>

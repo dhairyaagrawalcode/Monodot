@@ -56,7 +56,7 @@ const DEFAULT_FEATURED_PROMPTS: string[] = [
 const DEFAULT_VERIFICATION_LOGS: AdminVerificationLog[] = [];
 
 const DEFAULT_ADMIN_CONFIG: AdminConfig = {
-  aiModel: "gemini-2.5-flash",
+  aiModel: "gemini-3.5-flash-lite",
   aiTemperature: 0.4,
   maxProblemsPerReply: 3,
   dailyPromptLimitPerUser: 40,
@@ -366,7 +366,7 @@ interface MonodotContextValue {
   adminAuditLogs: AdminAuditEntry[];
   supportTickets: SupportTicket[];
   isDeviceLoggedIn: boolean;
-  onboardingStage: "none" | "form" | "tour";
+  onboardingStage: "none" | "form";
   isSyncing: boolean;
   syncError: string | null;
   timeRemainingLabel: string;
@@ -417,13 +417,13 @@ interface MonodotContextValue {
     age?: number;
     email: string;
     background: NonNullable<CFProfile["background"]>;
+    college?: string;
     targetRating: number;
     targetRankLabel: string;
     dailyProblemGoal: number;
     preferredLanguage: UserSettings["preferredLanguage"];
   }) => void;
-  finishOnboardingTour: () => void;
-  startProductTour: () => void;
+  dismissOnboarding: () => void;
   signOutDevice: () => void;
 }
 
@@ -454,9 +454,9 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
     "monodot_demo",
   ]);
   const onboardedHandlesRef = useRef<string[]>(["monodot_demo"]);
-  const [onboardingStage, setOnboardingStage] = useState<
-    "none" | "form" | "tour"
-  >("none");
+  const [onboardingStage, setOnboardingStage] = useState<"none" | "form">(
+    "none"
+  );
   const [isDeviceLoggedIn, setIsDeviceLoggedIn] = useState(false);
   const [dailySession, setDailySession] = useState<DailyChatSession>({
     dateKey: "",
@@ -575,9 +575,17 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
 
       const savedAdminConfigRaw = localStorage.getItem("monodot_admin_config_v1");
       if (savedAdminConfigRaw) {
+        const parsedCfg = JSON.parse(savedAdminConfigRaw) as Partial<AdminConfig> & {
+          aiModel?: string;
+        };
+        const normalizedModel: AdminConfig["aiModel"] =
+          parsedCfg.aiModel === "gemini-3.5-flash"
+            ? "gemini-3.5-flash"
+            : "gemini-3.5-flash-lite";
         setAdminConfig({
           ...DEFAULT_ADMIN_CONFIG,
-          ...JSON.parse(savedAdminConfigRaw),
+          ...parsedCfg,
+          aiModel: normalizedModel,
         });
       }
 
@@ -1147,11 +1155,13 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       age?: number;
       email: string;
       background: NonNullable<CFProfile["background"]>;
+      college?: string;
       targetRating: number;
       targetRankLabel: string;
       dailyProblemGoal: number;
       preferredLanguage: UserSettings["preferredLanguage"];
     }) => {
+      const cleanCollege = details.college?.trim() || undefined;
       setProfile((prev) => {
         const updated: CFProfile = {
           ...prev,
@@ -1159,12 +1169,29 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
           age: details.age,
           googleEmail: details.email.trim() || prev.googleEmail,
           background: details.background,
+          college: cleanCollege ?? prev.college,
         };
         try {
           localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(updated));
         } catch {}
         return updated;
       });
+
+      // Persist onboarding completion & campus to Postgres (non-blocking)
+      if (profile.handle && profile.handle !== "monodot_demo") {
+        void fetch("/api/telemetry/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            handle: profile.handle,
+            email: details.email.trim(),
+            college: cleanCollege ?? "",
+            background: details.background,
+            targetRating: details.targetRating,
+            dailyProblemGoal: details.dailyProblemGoal,
+          }),
+        }).catch(() => {});
+      }
 
       updateSettings({
         targetRating: details.targetRating,
@@ -1194,13 +1221,25 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
         return updated;
       });
 
-      // Advance directly from form -> guided UI tour
-      setOnboardingStage("tour");
+      // Mark handle as onboarded and close the welcome form
+      const normalized = profile.handle.trim().toLowerCase();
+      if (normalized && !onboardedHandlesRef.current.includes(normalized)) {
+        const merged = [...onboardedHandlesRef.current, normalized];
+        onboardedHandlesRef.current = merged;
+        setOnboardedHandles(merged);
+        try {
+          localStorage.setItem(
+            "monodot_onboarded_handles_v1",
+            JSON.stringify(merged)
+          );
+        } catch {}
+      }
+      setOnboardingStage("none");
     },
     [profile.handle, updateSettings]
   );
 
-  const finishOnboardingTour = useCallback(() => {
+  const dismissOnboarding = useCallback(() => {
     const normalized = profile.handle.trim().toLowerCase();
     if (normalized && !onboardedHandlesRef.current.includes(normalized)) {
       const merged = [...onboardedHandlesRef.current, normalized];
@@ -1215,10 +1254,6 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
     }
     setOnboardingStage("none");
   }, [profile.handle]);
-
-  const startProductTour = useCallback(() => {
-    setOnboardingStage("tour");
-  }, []);
 
   const signOutDevice = useCallback(() => {
     setIsDeviceLoggedIn(false);
@@ -1282,8 +1317,7 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       updateSupportTicket,
       deleteSupportTicket,
       saveOnboardingProfile,
-      finishOnboardingTour,
-      startProductTour,
+      dismissOnboarding,
       signOutDevice,
     }),
     [
@@ -1334,8 +1368,7 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       updateSupportTicket,
       deleteSupportTicket,
       saveOnboardingProfile,
-      finishOnboardingTour,
-      startProductTour,
+      dismissOnboarding,
       signOutDevice,
     ]
   );

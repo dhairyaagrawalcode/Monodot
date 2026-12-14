@@ -177,77 +177,19 @@ export default function MyProgressPage() {
 
   const acRatePct = Math.round((analytics.verdicts.ac / totalVerdictSubs) * 100);
 
-  // Rating + Performance Trajectory
+  // Rating + Performance Trajectory (100% real contests — zero fake fallback data)
   const ratingSeries = useMemo<RatingPoint[]>(() => {
     const chronological = [...analytics.contests].reverse();
-    if (chronological.length >= 3) {
-      return chronological.map((c) => ({
-        label: `#${c.contestId}`,
-        contestId: c.contestId,
-        contestName: c.contestName.replace("Codeforces ", ""),
-        rating: c.newRating,
-        performance: c.estimatedPerformance,
-        delta: c.ratingDelta,
-        rank: c.rank,
-      }));
-    }
-    return [
-      {
-        label: "#978",
-        contestId: 1978,
-        contestName: "Round #978 (Div. 2)",
-        rating: Math.max(980, profile.rating - 170),
-        performance: Math.max(1040, profile.rating - 110),
-        delta: 14,
-        rank: 3420,
-      },
-      {
-        label: "#982",
-        contestId: 1982,
-        contestName: "Round #982 (Div. 2)",
-        rating: Math.max(1020, profile.rating - 115),
-        performance: Math.max(1160, profile.rating - 20),
-        delta: 55,
-        rank: 2110,
-      },
-      {
-        label: "#985",
-        contestId: 1985,
-        contestName: "Round #985 (Div. 4)",
-        rating: Math.max(1060, profile.rating - 129),
-        performance: Math.max(1020, profile.rating - 140),
-        delta: -14,
-        rank: 2890,
-      },
-      {
-        label: "#988",
-        contestId: 1988,
-        contestName: "Edu Round #171",
-        rating: Math.max(1120, profile.rating - 48),
-        performance: Math.max(1280, profile.rating + 55),
-        delta: 81,
-        rank: 1620,
-      },
-      {
-        label: "#990",
-        contestId: 1990,
-        contestName: "Round #990 (Div. 2)",
-        rating: Math.max(1150, profile.rating - 24),
-        performance: Math.max(1260, profile.rating + 30),
-        delta: 24,
-        rank: 2040,
-      },
-      {
-        label: "#992",
-        contestId: 1992,
-        contestName: "Round #992 (Div. 2)",
-        rating: profile.rating,
-        performance: analytics.last5AvgPerf,
-        delta: 24,
-        rank: 1842,
-      },
-    ];
-  }, [analytics.contests, analytics.last5AvgPerf, profile.rating]);
+    return chronological.map((c) => ({
+      label: `#${c.contestId}`,
+      contestId: c.contestId,
+      contestName: c.contestName.replace("Codeforces ", ""),
+      rating: c.newRating,
+      performance: c.estimatedPerformance,
+      delta: c.ratingDelta,
+      rank: c.rank,
+    }));
+  }, [analytics.contests]);
 
   // Rating buckets chart + hardest solved
   const bucketChartData = useMemo(
@@ -267,9 +209,9 @@ export default function MyProgressPage() {
 
   const hardestSolvedRating = useMemo(() => {
     const solvedBuckets = analytics.ratingBuckets.filter((b) => b.count > 0);
-    if (solvedBuckets.length === 0) return profile.rating;
+    if (solvedBuckets.length === 0) return 0;
     return Math.max(...solvedBuckets.map((b) => b.rating));
-  }, [analytics.ratingBuckets, profile.rating]);
+  }, [analytics.ratingBuckets]);
 
   const stretchSolvedCount = useMemo(() => {
     return analytics.ratingBuckets
@@ -485,7 +427,7 @@ export default function MyProgressPage() {
             <div className="text-[12px] text-[#71717a]">Current Rating</div>
             <div className="flex items-center gap-2">
               <span className="text-[26px] font-semibold tracking-[-0.03em] text-[#fafafa] tabular-nums">
-                {profile.rating.toLocaleString()}
+                {profile.rating > 0 ? profile.rating.toLocaleString() : "Unrated"}
               </span>
               {activeContest && (
                 <span
@@ -502,10 +444,13 @@ export default function MyProgressPage() {
               )}
             </div>
             <div className="text-[12px] text-[#71717a] tabular-nums">
-              Peak {profile.maxRating.toLocaleString()} ·{" "}
-              {ratingGap > 0
-                ? `${ratingGap} pts to ${settings.targetRankLabel}`
-                : "Goal reached"}
+              {profile.rating > 0
+                ? `Peak ${profile.maxRating.toLocaleString()} · ${
+                    ratingGap > 0
+                      ? `${ratingGap} pts to ${settings.targetRankLabel}`
+                      : "Goal reached"
+                  }`
+                : "Unrated · Join a Div. 3/4 round to get rated"}
             </div>
           </div>
 
@@ -513,22 +458,28 @@ export default function MyProgressPage() {
             <div className="text-[12px] text-[#71717a]">5-Contest Avg Perf</div>
             <div className="flex items-baseline gap-2">
               <span className="text-[26px] font-semibold tracking-[-0.03em] text-[#fafafa] tabular-nums">
-                {analytics.last5AvgPerf.toLocaleString()}
+                {analytics.contests.length > 0
+                  ? analytics.last5AvgPerf.toLocaleString()
+                  : "—"}
               </span>
-              <span
-                className={`font-mono text-[11.5px] ${
-                  analytics.momentumDelta >= 0 ? "text-[#38bdf8]" : "text-[#fb7185]"
-                }`}
-              >
-                {analytics.momentumDelta >= 0
-                  ? `+${analytics.momentumDelta}`
-                  : analytics.momentumDelta}
-              </span>
+              {analytics.contests.length > 0 && (
+                <span
+                  className={`font-mono text-[11.5px] ${
+                    analytics.momentumDelta >= 0 ? "text-[#38bdf8]" : "text-[#fb7185]"
+                  }`}
+                >
+                  {analytics.momentumDelta >= 0
+                    ? `+${analytics.momentumDelta}`
+                    : analytics.momentumDelta}
+                </span>
+              )}
             </div>
             <div className="text-[12px] text-[#71717a]">
-              {analytics.momentumDelta >= 0
-                ? "Performing above current rating"
-                : "Slightly below current rating"}
+              {analytics.contests.length === 0
+                ? "No rated contests yet"
+                : analytics.momentumDelta >= 0
+                  ? "Performing above current rating"
+                  : "Slightly below current rating"}
             </div>
           </div>
 
@@ -543,7 +494,7 @@ export default function MyProgressPage() {
               </span>
             </div>
             <div className="text-[12px] text-[#71717a] tabular-nums">
-              {acRatePct}% AC rate · Hardest {hardestSolvedRating}
+              {acRatePct}% AC rate · Hardest {hardestSolvedRating > 0 ? hardestSolvedRating : "—"}
             </div>
           </div>
 
@@ -592,6 +543,17 @@ export default function MyProgressPage() {
               </div>
 
               <div className="w-full h-[240px]">
+                {ratingSeries.length === 0 ? (
+                  <div className="w-full h-full rounded-xl bg-[#09090b] border border-white/[0.05] flex flex-col items-center justify-center text-center px-6 gap-2">
+                    <TrendingUp className="w-5 h-5 text-[#52525b]" />
+                    <div className="text-[13.5px] font-medium text-[#d4d4d8]">
+                      No rated Codeforces contests yet
+                    </div>
+                    <p className="text-[12px] text-[#71717a] max-w-[380px]">
+                      Once {profile.handle} competes in a rated Div. 3 or Div. 4 round, your official rating &amp; estimated performance curve will appear here automatically.
+                    </p>
+                  </div>
+                ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
                     data={ratingSeries}
@@ -663,6 +625,7 @@ export default function MyProgressPage() {
                     />
                   </AreaChart>
                 </ResponsiveContainer>
+                )}
               </div>
             </div>
 
@@ -680,7 +643,7 @@ export default function MyProgressPage() {
                     </p>
                   </div>
                   <span className="font-mono text-[11.5px] text-[#a1a1aa] tabular-nums">
-                    Hardest: {hardestSolvedRating}
+                    Hardest: {hardestSolvedRating > 0 ? hardestSolvedRating : "—"}
                   </span>
                 </div>
 

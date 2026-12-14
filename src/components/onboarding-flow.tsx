@@ -3,18 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowLeft,
-  ArrowRight,
-  BarChart3,
-  Bookmark,
-  Check,
-  Flame,
-  HelpCircle,
-  Minus,
-  Plus,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Minus, Plus } from "lucide-react";
 import { MonodotMark } from "@/components/app-shell";
 import { useMonodot } from "@/context/monodot-context";
 import { CFProfile, PreferredLanguage } from "@/types/monodot";
@@ -32,58 +21,6 @@ const BACKGROUNDS: NonNullable<CFProfile["background"]>[] = [
   "Working / Self-Taught",
 ];
 
-interface TourStep {
-  target: string;
-  title: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-}
-
-const TOUR_STEPS: TourStep[] = [
-  {
-    target: "nav-today",
-    title: "Today — Your Daily Coach",
-    description:
-      "Tell Monodot how you feel or tap a quick prompt. It picks fresh Codeforces problems for your level and resets cleanly every midnight.",
-    icon: Sparkles,
-  },
-  {
-    target: "nav-progress",
-    title: "My Progress — Full Analytics",
-    description:
-      "Track your rating curve, 12-month submission heatmap, strong & weak topics, contest breakdowns, and solve speed.",
-    icon: BarChart3,
-  },
-  {
-    target: "nav-bookmarks",
-    title: "Bookmarks — Save Problems",
-    description:
-      "Bookmark any problem from Today or My Progress in 1 click, or paste any Codeforces link/ID with your own personal notes.",
-    icon: Bookmark,
-  },
-  {
-    target: "habit-strip",
-    title: "Today's Goal & Streak",
-    description:
-      "Quietly tracks your real Codeforces streak and daily problem progress in the corner as you stay consistent.",
-    icon: Flame,
-  },
-  {
-    target: "help-btn",
-    title: "Help & Issue Reporting",
-    description:
-      "Spot a bug or have an idea? Open Help & Issues anytime — or press ⌘K anywhere for instant search.",
-    icon: HelpCircle,
-  },
-];
-
-interface RectBox {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
 export function OnboardingFlow() {
   const pathname = usePathname();
   const {
@@ -91,8 +28,7 @@ export function OnboardingFlow() {
     settings,
     onboardingStage,
     saveOnboardingProfile,
-    finishOnboardingTour,
-    setSidebarCollapsed,
+    dismissOnboarding,
   } = useMonodot();
 
   // Form state (always starts empty for a fresh user)
@@ -101,6 +37,7 @@ export function OnboardingFlow() {
   const [email, setEmail] = useState("");
   const [background, setBackground] =
     useState<NonNullable<CFProfile["background"]>>("College Student");
+  const [college, setCollege] = useState("");
   const [targetRating, setTargetRating] = useState(settings.targetRating);
   const [targetRankLabel, setTargetRankLabel] = useState(
     settings.targetRankLabel
@@ -109,10 +46,6 @@ export function OnboardingFlow() {
   const [language, setLanguage] = useState<PreferredLanguage>(
     settings.preferredLanguage
   );
-
-  // Tour state
-  const [tourIdx, setTourIdx] = useState(0);
-  const [spotlightRect, setSpotlightRect] = useState<RectBox | null>(null);
 
   // Only show on main workspace pages
   const isWorkspaceRoute =
@@ -126,58 +59,19 @@ export function OnboardingFlow() {
       setFullName("");
       setAge("");
       setEmail("");
+      setCollege("");
       setTargetRating(settings.targetRating);
       setTargetRankLabel(settings.targetRankLabel);
       setDailyGoal(settings.dailyProblemGoal);
       setLanguage(settings.preferredLanguage);
     }
-    if (onboardingStage === "tour") {
-      setTourIdx(0);
-      // Ensure sidebar is expanded during the tour so all highlighted elements are crystal clear
-      setSidebarCollapsed(false);
-    }
   }, [
     onboardingStage,
-    setSidebarCollapsed,
     settings.dailyProblemGoal,
     settings.preferredLanguage,
     settings.targetRankLabel,
     settings.targetRating,
   ]);
-
-  // Measure target element bounding rect for spotlight highlight
-  useEffect(() => {
-    if (onboardingStage !== "tour" || !isWorkspaceRoute) {
-      setSpotlightRect(null);
-      return;
-    }
-
-    const measure = () => {
-      const step = TOUR_STEPS[tourIdx];
-      if (!step) return;
-      const el = document.querySelector(`[data-tour="${step.target}"]`);
-      if (!el) {
-        setSpotlightRect(null);
-        return;
-      }
-      const r = el.getBoundingClientRect();
-      setSpotlightRect({
-        top: r.top - 4,
-        left: r.left - 4,
-        width: r.width + 8,
-        height: r.height + 8,
-      });
-    };
-
-    const raf = window.requestAnimationFrame(measure);
-    const timer = window.setTimeout(measure, 300);
-    window.addEventListener("resize", measure);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-      window.removeEventListener("resize", measure);
-    };
-  }, [onboardingStage, tourIdx, isWorkspaceRoute]);
 
   if (!isWorkspaceRoute || onboardingStage === "none") return null;
 
@@ -190,6 +84,7 @@ export function OnboardingFlow() {
       age: Number.isFinite(parsedAge) && parsedAge > 0 ? parsedAge : undefined,
       email: email.trim(),
       background,
+      college: college.trim() || undefined,
       targetRating,
       targetRankLabel,
       dailyProblemGoal: dailyGoal,
@@ -197,26 +92,9 @@ export function OnboardingFlow() {
     });
   };
 
-  const activeStep = TOUR_STEPS[tourIdx];
-  const StepIcon = activeStep?.icon ?? Sparkles;
-
-  // Position tour card cleanly to the right of the sidebar spotlight
-  const cardTop = spotlightRect
-    ? Math.max(
-        24,
-        Math.min(
-          typeof window !== "undefined" ? window.innerHeight - 250 : 400,
-          spotlightRect.top - 12
-        )
-      )
-    : 180;
-  const cardLeft = spotlightRect ? spotlightRect.left + spotlightRect.width + 20 : 280;
-
   return (
     <AnimatePresence>
-      {/* ============================================================
-          STAGE 1: NEW USER WELCOME PROFILE FORM
-      ============================================================ */}
+      {/* NEW USER WELCOME PROFILE FORM */}
       {onboardingStage === "form" && (
         <motion.div
           key="onboarding-form"
@@ -239,7 +117,7 @@ export function OnboardingFlow() {
                 <MonodotMark className="w-9 h-9" />
                 <div>
                   <div className="font-mono text-[10.5px] uppercase tracking-wider text-[#38bdf8]">
-                    Step 1 of 2 · Welcome to Monodot
+                    Welcome to Monodot
                   </div>
                   <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[#fafafa]">
                     Quick profile setup for{" "}
@@ -322,6 +200,23 @@ export function OnboardingFlow() {
               </div>
             </div>
 
+            {/* College / Campus (optional) */}
+            {background === "College Student" && (
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-medium text-[#a1a1aa]">
+                  College / Campus{" "}
+                  <span className="text-[#52525b] font-normal">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={college}
+                  onChange={(e) => setCollege(e.target.value)}
+                  placeholder="e.g. NST Sonipat, NST Pune, IIT Delhi"
+                  className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] focus:border-white/30 px-3.5 py-2.5 text-[13.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                />
+              </div>
+            )}
+
             {/* Target Rating */}
             <div className="space-y-2">
               <label className="text-[12px] font-medium text-[#a1a1aa]">
@@ -403,7 +298,7 @@ export function OnboardingFlow() {
             <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/[0.07]">
               <button
                 type="button"
-                onClick={finishOnboardingTour}
+                onClick={dismissOnboarding}
                 className="text-[12.5px] text-[#71717a] hover:text-[#fafafa] cursor-pointer"
               >
                 Skip setup
@@ -413,131 +308,11 @@ export function OnboardingFlow() {
                 disabled={!fullName.trim() || !email.trim()}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl btn-white text-[13px] font-semibold cursor-pointer disabled:opacity-40"
               >
-                <span>Continue to Quick Tour</span>
+                <span>Start Practicing</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </motion.form>
-        </motion.div>
-      )}
-
-      {/* ============================================================
-          STAGE 2: INTERACTIVE 5-STEP SPOTLIGHT WEBSITE TOUR
-      ============================================================ */}
-      {onboardingStage === "tour" && activeStep && (
-        <motion.div
-          key="onboarding-tour"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[120] pointer-events-auto"
-        >
-          {/* Fallback backdrop only when no target element rect is found */}
-          {!spotlightRect && <div className="absolute inset-0 bg-black/75" />}
-
-          {/* True Cutout Spotlight: dims everything OUTSIDE, keeps target 100% bright INSIDE */}
-          {spotlightRect && (
-            <motion.div
-              layout
-              transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              style={{
-                top: spotlightRect.top,
-                left: spotlightRect.left,
-                width: spotlightRect.width,
-                height: spotlightRect.height,
-              }}
-              className="fixed z-[121] rounded-2xl border-2 border-[#fafafa] bg-white/[0.03] shadow-[0_0_0_9999px_rgba(0,0,0,0.78),0_0_28px_rgba(255,255,255,0.24)] pointer-events-none"
-            />
-          )}
-
-          {/* Floating Tour Callout Card */}
-          <motion.div
-            key={tourIdx}
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.2 }}
-            style={{
-              top: cardTop,
-              left: Math.min(
-                cardLeft,
-                typeof window !== "undefined" ? window.innerWidth - 360 : 280
-              ),
-            }}
-            className="fixed z-[122] w-[340px] max-w-[calc(100vw-32px)] rounded-2xl bg-[#101014] border border-white/[0.16] p-5 space-y-4 shadow-[0_30px_90px_rgba(0,0,0,0.92)]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#38bdf8]">
-                <StepIcon className="w-3.5 h-3.5" />
-                <span>
-                  Tour · Step {tourIdx + 1} of {TOUR_STEPS.length}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={finishOnboardingTour}
-                className="text-[11.5px] text-[#71717a] hover:text-[#fafafa] cursor-pointer"
-              >
-                Skip tour
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <h3 className="text-[16px] font-semibold text-[#fafafa]">
-                {activeStep.title}
-              </h3>
-              <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
-                {activeStep.description}
-              </p>
-            </div>
-
-            {/* Step Progress Dots */}
-            <div className="flex items-center gap-1.5">
-              {TOUR_STEPS.map((_, i) => (
-                <span
-                  key={i}
-                  className={`h-1.5 rounded-full transition-all ${
-                    i === tourIdx
-                      ? "w-5 bg-[#fafafa]"
-                      : i < tourIdx
-                        ? "w-1.5 bg-[#34d399]"
-                        : "w-1.5 bg-white/15"
-                  }`}
-                />
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                disabled={tourIdx === 0}
-                onClick={() => setTourIdx((i) => Math.max(0, i - 1))}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-30"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
-
-              {tourIdx < TOUR_STEPS.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setTourIdx((i) => i + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg btn-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  <span>Next</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={finishOnboardingTour}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg btn-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Start Practicing</span>
-                </button>
-              )}
-            </div>
-          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

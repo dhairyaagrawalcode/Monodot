@@ -92,12 +92,19 @@ export async function GET(req: NextRequest) {
   // Count prompts today per handle from real ai_prompt events
   const todayIso = toIsoDay(new Date());
   const promptsTodayByHandle = new Map<string, number>();
+  const activeDaysByHandle = new Map<string, Set<string>>();
+  const promptedHandles = new Set<string>();
+  const optimizerHandles = new Set<string>();
+  const onboardedEventHandles = new Set<string>();
 
   const dauActors = new Set<string>();
   const wauActors = new Set<string>();
   const mauActors = new Set<string>();
 
   let totalPrompts30d = 0;
+  let promptsTodayTotal = 0;
+  let coachPrompts30d = 0;
+  let optimizerRuns30d = 0;
   let geminiLivePrompts = 0;
   let totalAiLatencyMs = 0;
   let aiLatencySamples = 0;
@@ -140,12 +147,24 @@ export async function GET(req: NextRequest) {
     const evDay = ev.created_at.slice(0, 10);
     const actorKey = (ev.actor_email || "").toLowerCase().trim();
     const isUserEvent =
-      ev.category === "ai_prompt" || ev.category === "cf_sync";
+      ev.category === "ai_prompt" ||
+      ev.category === "cf_sync" ||
+      ev.category === "onboarding";
 
     if (isUserEvent && actorKey && actorKey !== "admin") {
       if (ageMs <= thirtyDaysMs) mauActors.add(actorKey);
       if (ageMs <= sevenDaysMs) wauActors.add(actorKey);
       if (ageMs <= oneDayMs) dauActors.add(actorKey);
+      let daySet = activeDaysByHandle.get(actorKey);
+      if (!daySet) {
+        daySet = new Set<string>();
+        activeDaysByHandle.set(actorKey, daySet);
+      }
+      daySet.add(evDay);
+    }
+
+    if (ev.category === "onboarding" && actorKey) {
+      onboardedEventHandles.add(actorKey);
     }
 
     const bucket = dailyMap.get(evDay);
@@ -153,11 +172,21 @@ export async function GET(req: NextRequest) {
 
     if (ev.category === "ai_prompt") {
       totalPrompts30d++;
-      if (evDay === todayIso && actorKey) {
-        promptsTodayByHandle.set(
-          actorKey,
-          (promptsTodayByHandle.get(actorKey) ?? 0) + 1
-        );
+      if (ev.action === "optimize_code") {
+        optimizerRuns30d++;
+        if (actorKey) optimizerHandles.add(actorKey);
+      } else {
+        coachPrompts30d++;
+      }
+      if (actorKey) promptedHandles.add(actorKey);
+      if (evDay === todayIso) {
+        promptsTodayTotal++;
+        if (actorKey) {
+          promptsTodayByHandle.set(
+            actorKey,
+            (promptsTodayByHandle.get(actorKey) ?? 0) + 1
+          );
+        }
       }
       if (parsed) {
         if (typeof parsed.engine === "string" && parsed.engine !== "fallback") {
@@ -192,11 +221,69 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Also include recently synced handles from cf_sync_cache in DAU/WAU/MAU
+  // Also include recently synced handles from cf_sync_cache in DAU/WAU/MAU + Investor lifecycle
   let totalSolvedAcrossUsers = 0;
+  let postJoinSolvesTotal = 0;
   let momentumSum = 0;
   let momentumCount = 0;
   let ratingSum = 0;
+  let ratingGainSum = 0;
+  let ratingGainEligible = 0;
+  let improvedRatingUsers = 0;
+
+  let onboardedUsersCount = 0;
+  let promptedUsersCount = 0;
+  let postJoinSolversCount = 0;
+  let habitUsersCount = 0;
+  let newUsersThis7d = 0;
+  let newUsersPrev7d = 0;
+
+  let d1Eligible = 0;
+  let d1Retained = 0;
+  let d7Eligible = 0;
+  let d7Retained = 0;
+  let d30Eligible = 0;
+  let d30Retained = 0;
+
+  const campusMap = new Map<
+    string,
+    { users: number; postJoinSolves: number; ratingSum: number; ratedCount: number }
+  >();
+
+  // Prepare last 4 weekly cohorts (Week 0 = oldest, Week 3 = this week)
+  const weeklyCohorts: {
+    startMs: number;
+    endMs: number;
+    weekLabel: string;
+    cohortSize: number;
+    d1Elig: number;
+    d1Ret: number;
+    d7Elig: number;
+    d7Ret: number;
+    d30Elig: number;
+    d30Ret: number;
+  }[] = [];
+  for (let w = 3; w >= 0; w--) {
+    const endMs = now - w * sevenDaysMs;
+    const startMs = endMs - sevenDaysMs;
+    weeklyCohorts.push({
+      startMs,
+      endMs,
+      weekLabel:
+        w === 0
+          ? "This Week"
+          : w === 1
+            ? "Last Week"
+            : `${formatShortDay(new Date(startMs))} – ${formatShortDay(new Date(endMs))}`,
+      cohortSize: 0,
+      d1Elig: 0,
+      d1Ret: 0,
+      d7Elig: 0,
+      d7Ret: 0,
+      d30Elig: 0,
+      d30Ret: 0,
+    });
+  }
 
   const users = cachedRows.map((row) => {
     const prof = (row.profile_json ?? {}) as Partial<CFProfile>;
@@ -209,19 +296,125 @@ export async function GET(req: NextRequest) {
     if (ageMs <= sevenDaysMs) wauActors.add(handleLower);
     if (ageMs <= oneDayMs) dauActors.add(handleLower);
 
+    // Ensure synced day is included in activeDays
+    let activeDays = activeDaysByHandle.get(handleLower);
+    if (!activeDays) {
+      activeDays = new Set<string>();
+      activeDaysByHandle.set(handleLower, activeDays);
+    }
+    activeDays.add(row.synced_at.slice(0, 10));
+
+    const meta = prof.monodotMeta;
+    const joinedAtIso = meta?.joinedAt || row.synced_at;
+    const joinedMs = new Date(joinedAtIso).getTime();
+    const daysSinceJoin = Math.max(0, (now - joinedMs) / oneDayMs);
+
     const rating = typeof prof.rating === "number" ? prof.rating : 0;
     const rank = prof.rank || "Unrated";
     const solvedCount =
       typeof anal.totalSolvedCount === "number" ? anal.totalSolvedCount : 0;
+    const baselineRating =
+      typeof meta?.baselineRating === "number" ? meta.baselineRating : rating;
+    const baselineSolved =
+      typeof meta?.baselineSolvedCount === "number"
+        ? meta.baselineSolvedCount
+        : solvedCount;
+    const postJoinSolves = Math.max(0, solvedCount - baselineSolved);
+    const ratingGainSinceJoin =
+      rating > 0 && baselineRating > 0 ? rating - baselineRating : 0;
     const momentum =
       typeof anal.momentumDelta === "number" ? anal.momentumDelta : 0;
 
     totalSolvedAcrossUsers += solvedCount;
+    postJoinSolvesTotal += postJoinSolves;
     if (rating > 0) ratingSum += rating;
+    if (rating > 0 && baselineRating > 0) {
+      ratingGainSum += ratingGainSinceJoin;
+      ratingGainEligible++;
+      if (ratingGainSinceJoin > 0) improvedRatingUsers++;
+    }
     if (typeof anal.momentumDelta === "number") {
       momentumSum += momentum;
       momentumCount++;
     }
+
+    // Activation funnel counts
+    const isOnboarded =
+      Boolean(meta?.onboardingCompleted) ||
+      onboardedEventHandles.has(handleLower) ||
+      Boolean(prof.googleEmail && prof.googleEmail !== "—");
+    if (isOnboarded) onboardedUsersCount++;
+    if (promptedHandles.has(handleLower)) promptedUsersCount++;
+    if (postJoinSolves > 0) postJoinSolversCount++;
+    if (activeDays.size >= 3) habitUsersCount++;
+
+    // WoW New User Growth
+    if (now - joinedMs <= sevenDaysMs) {
+      newUsersThis7d++;
+    } else if (now - joinedMs <= 2 * sevenDaysMs) {
+      newUsersPrev7d++;
+    }
+
+    // Retention check: active on any calendar day >= joinDay + N
+    const activeDayTimestamps = Array.from(activeDays).map((d) =>
+      new Date(`${d}T12:00:00Z`).getTime()
+    );
+    const returnedAfterDays = (n: number) =>
+      activeDayTimestamps.some((t) => t - joinedMs >= n * oneDayMs - 12 * 3600 * 1000);
+
+    const retD1 = daysSinceJoin >= 1 ? returnedAfterDays(1) : false;
+    const retD7 = daysSinceJoin >= 7 ? returnedAfterDays(7) : false;
+    const retD30 = daysSinceJoin >= 30 ? returnedAfterDays(30) : false;
+
+    if (daysSinceJoin >= 1) {
+      d1Eligible++;
+      if (retD1) d1Retained++;
+    }
+    if (daysSinceJoin >= 7) {
+      d7Eligible++;
+      if (retD7) d7Retained++;
+    }
+    if (daysSinceJoin >= 30) {
+      d30Eligible++;
+      if (retD30) d30Retained++;
+    }
+
+    const matchingCohort = weeklyCohorts.find(
+      (c) => joinedMs >= c.startMs && joinedMs <= c.endMs
+    );
+    if (matchingCohort) {
+      matchingCohort.cohortSize++;
+      if (daysSinceJoin >= 1) {
+        matchingCohort.d1Elig++;
+        if (retD1) matchingCohort.d1Ret++;
+      }
+      if (daysSinceJoin >= 7) {
+        matchingCohort.d7Elig++;
+        if (retD7) matchingCohort.d7Ret++;
+      }
+      if (daysSinceJoin >= 30) {
+        matchingCohort.d30Elig++;
+        if (retD30) matchingCohort.d30Ret++;
+      }
+    }
+
+    // Campus / College breakdown
+    const rawCampus =
+      (meta?.college || prof.college || prof.organization || "").trim();
+    const campusName = rawCampus ? rawCampus.slice(0, 48) : "Organic / Unspecified";
+    const existingCampus = campusMap.get(campusName) ?? {
+      users: 0,
+      postJoinSolves: 0,
+      ratingSum: 0,
+      ratedCount: 0,
+    };
+    existingCampus.users++;
+    existingCampus.postJoinSolves += postJoinSolves;
+    if (rating > 0) {
+      existingCampus.ratingSum += rating;
+      existingCampus.ratedCount++;
+    }
+    campusMap.set(campusName, existingCampus);
 
     const minsAgo = Math.max(0, Math.round(ageMs / 60000));
     const timestampLabel =
@@ -237,15 +430,20 @@ export async function GET(req: NextRequest) {
       id: `cf-${handleLower}`,
       handle: prof.handle || row.cf_handle,
       email: prof.googleEmail || "—",
+      college: campusName,
       ratingLabel: `${rating} ${rank}`,
       rating,
+      baselineRating,
+      ratingGainSinceJoin,
       solvedCount,
+      postJoinSolves,
+      activeDaysCount: activeDays.size,
       momentumDelta: momentum,
       status: (prof.isVerified === false ? "Pending Token" : "Verified") as
         | "Verified"
         | "Pending Token",
       timestampLabel,
-      joinedLabel: new Date(row.synced_at).toLocaleDateString("en-US", {
+      joinedLabel: new Date(joinedAtIso).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -318,6 +516,138 @@ export async function GET(req: NextRequest) {
   const mau = Math.max(mauActors.size, users.length);
   const stickinessPct = mau > 0 ? Math.round((dau / mau) * 100) : 0;
 
+  // Investor & Growth computed structures
+  const totalUsersCount = users.length;
+  const pctOfTotal = (n: number) =>
+    totalUsersCount > 0 ? Math.round((n / totalUsersCount) * 100) : 0;
+
+  const avgPromptsPerActiveUser30d =
+    mau > 0 ? Number((totalPrompts30d / mau).toFixed(1)) : 0;
+  // Paid Gemini 3.5 Flash-Lite unit cost (~1,500 input + 600 output tokens ≈ $0.00035/prompt)
+  const PAID_COST_PER_PROMPT_USD = 0.00035;
+  const estimatedPaidCostPerActiveUserUsd = Number(
+    (avgPromptsPerActiveUser30d * PAID_COST_PER_PROMPT_USD).toFixed(4)
+  );
+  const PRO_INR_199_USD = 2.35;
+  const PRO_USD_5 = 5.0;
+  const projectedGrossMarginInr199Pct = Number(
+    Math.max(
+      0,
+      ((PRO_INR_199_USD - estimatedPaidCostPerActiveUserUsd) / PRO_INR_199_USD) *
+        100
+    ).toFixed(1)
+  );
+  const projectedGrossMarginUsd5Pct = Number(
+    Math.max(
+      0,
+      ((PRO_USD_5 - estimatedPaidCostPerActiveUserUsd) / PRO_USD_5) * 100
+    ).toFixed(1)
+  );
+
+  const FREE_DAILY_QUOTA_LIMIT = 1500;
+  const freeQuotaUsedPct = Math.min(
+    100,
+    Number(((promptsTodayTotal / FREE_DAILY_QUOTA_LIMIT) * 100).toFixed(1))
+  );
+
+  const wowGrowthPct =
+    newUsersPrev7d > 0
+      ? Math.round(((newUsersThis7d - newUsersPrev7d) / newUsersPrev7d) * 100)
+      : null;
+
+  const campuses = Array.from(campusMap.entries())
+    .sort((a, b) => b[1].users - a[1].users)
+    .slice(0, 8)
+    .map(([campus, data]) => ({
+      campus,
+      users: data.users,
+      sharePct: pctOfTotal(data.users),
+      postJoinSolves: data.postJoinSolves,
+      avgRating:
+        data.ratedCount > 0 ? Math.round(data.ratingSum / data.ratedCount) : 0,
+    }));
+
+  const investor = {
+    retention: {
+      d1Pct: d1Eligible > 0 ? Math.round((d1Retained / d1Eligible) * 100) : null,
+      d7Pct: d7Eligible > 0 ? Math.round((d7Retained / d7Eligible) * 100) : null,
+      d30Pct:
+        d30Eligible > 0 ? Math.round((d30Retained / d30Eligible) * 100) : null,
+      d1Eligible,
+      d7Eligible,
+      d30Eligible,
+      cohorts: weeklyCohorts.map((c) => ({
+        weekLabel: c.weekLabel,
+        cohortSize: c.cohortSize,
+        d1Pct: c.d1Elig > 0 ? Math.round((c.d1Ret / c.d1Elig) * 100) : null,
+        d7Pct: c.d7Elig > 0 ? Math.round((c.d7Ret / c.d7Elig) * 100) : null,
+        d30Pct: c.d30Elig > 0 ? Math.round((c.d30Ret / c.d30Elig) * 100) : null,
+      })),
+    },
+    funnel: [
+      {
+        step: "Verified CF Handle",
+        count: totalUsersCount,
+        pct: totalUsersCount > 0 ? 100 : 0,
+      },
+      {
+        step: "Completed Onboarding",
+        count: onboardedUsersCount,
+        pct: pctOfTotal(onboardedUsersCount),
+      },
+      {
+        step: "Used AI Coach",
+        count: promptedUsersCount,
+        pct: pctOfTotal(promptedUsersCount),
+      },
+      {
+        step: "Solved ≥1 Post-Join",
+        count: postJoinSolversCount,
+        pct: pctOfTotal(postJoinSolversCount),
+      },
+      {
+        step: "Habit Formed (3+ Days)",
+        count: habitUsersCount,
+        pct: pctOfTotal(habitUsersCount),
+      },
+    ],
+    learningImpact: {
+      postJoinSolvesTotal,
+      avgRatingGainSinceJoin:
+        ratingGainEligible > 0
+          ? Math.round(ratingGainSum / ratingGainEligible)
+          : 0,
+      improvedRatingUsersPct:
+        ratingGainEligible > 0
+          ? Math.round((improvedRatingUsers / ratingGainEligible) * 100)
+          : 0,
+      weeklyActiveSolvers: wau,
+    },
+    growth: {
+      newUsersThis7d,
+      newUsersPrev7d,
+      wowGrowthPct,
+      campuses,
+    },
+    unitEconomics: {
+      promptsToday: promptsTodayTotal,
+      freeDailyQuotaLimit: FREE_DAILY_QUOTA_LIMIT,
+      freeQuotaUsedPct,
+      avgPromptsPerActiveUser30d,
+      paidCostPerPromptUsd: PAID_COST_PER_PROMPT_USD,
+      estimatedPaidCostPerActiveUserUsd,
+      projectedGrossMarginInr199Pct,
+      projectedGrossMarginUsd5Pct,
+      currentMonthlyBurnUsd: 0,
+    },
+    featureAdoption: {
+      coachPrompts30d,
+      optimizerRuns30d,
+      optimizerUsers: optimizerHandles.size,
+      syncs30d: totalSyncs30d,
+    },
+  };
+
   return NextResponse.json({
     connected: true,
     dbLatencyMs,
@@ -349,6 +679,7 @@ export async function GET(req: NextRequest) {
       totalTickets: tickets.length,
       estimatedAiCostUsd: 0, // Free tier gemini-3.5-flash-lite
     },
+    investor,
     dailySeries,
     topTopics,
     users,

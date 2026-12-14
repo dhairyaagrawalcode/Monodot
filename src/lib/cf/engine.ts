@@ -193,38 +193,84 @@ const WEAK_TOPIC_NOTES: Record<string, string> = {
   "two pointers": "Window shrink condition invalidates monotonicity when elements have mixed signs.",
 };
 
+async function fetchCFJsonWithRetry<T>(
+  url: string,
+  retries = 2
+): Promise<{ status: string; result?: T; comment?: string }> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      const data = (await res.json()) as {
+        status: string;
+        result?: T;
+        comment?: string;
+      };
+      if (data?.status === "OK") {
+        return data;
+      }
+      const comment = (data?.comment || "").toLowerCase();
+      const isRateLimited =
+        res.status === 429 ||
+        res.status === 503 ||
+        comment.includes("call limit") ||
+        comment.includes("too many");
+      if (isRateLimited && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 650 * (attempt + 1)));
+        continue;
+      }
+      return data;
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 650 * (attempt + 1)));
+        continue;
+      }
+    }
+  }
+  return { status: "FAILED" };
+}
+
 export async function syncCFProfileAndAnalytics(
   handle: string,
   timezone = "Asia/Kolkata",
   targetRating = 1600,
-  googleEmail = "usemonodot.dev@gmail.com"
+  googleEmail = "",
+  preFetchedUser?: RawCFUser
 ): Promise<{ profile: CFProfile; analytics: CFAnalyticsData }> {
-  const [userRaw, ratingRes, statusRes, problemset] = await Promise.all([
-    fetchCFUser(handle),
-    fetch(
-      `https://codeforces.com/api/user.rating?handle=${encodeURIComponent(handle.trim())}`,
-      { cache: "no-store" }
-    )
-      .then((r) => r.json())
-      .catch(() => ({ status: "FAILED", result: [] })),
-    fetch(
-      `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle.trim())}&from=1&count=1500`,
-      { cache: "no-store" }
-    )
-      .then((r) => r.json())
-      .catch(() => ({ status: "FAILED", result: [] })),
-    getCFProblemset(),
-  ]);
+  const cleanHandle = handle.trim();
+  const userRaw = preFetchedUser ?? (await fetchCFUser(cleanHandle));
 
-  const currentRating = userRaw.rating ?? 1200;
-  const maxRating = userRaw.maxRating ?? currentRating;
+  // Fetch problemset (cached) + user.status & user.rating with retry-on-rate-limit
+  // Stagger slightly so Codeforces never drops user.status with "Call limit exceeded"
+  const problemsetPromise = getCFProblemset();
+  const statusRes = await fetchCFJsonWithRetry<RawCFSubmission[]>(
+    `https://codeforces.com/api/user.status?handle=${encodeURIComponent(cleanHandle)}&from=1&count=1500`,
+    2
+  );
+  await new Promise((r) => setTimeout(r, 260));
+  const ratingRes = await fetchCFJsonWithRetry<RawCFRatingChange[]>(
+    `https://codeforces.com/api/user.rating?handle=${encodeURIComponent(cleanHandle)}`,
+    2
+  );
+  const problemset = await problemsetPromise;
+
+  const currentRating = typeof userRaw.rating === "number" ? userRaw.rating : 0;
+  const maxRating =
+    typeof userRaw.maxRating === "number" ? userRaw.maxRating : currentRating;
 
   const profile: CFProfile = {
     handle: userRaw.handle,
     rating: currentRating,
     maxRating,
-    rank: userRaw.rank ? capitalizeRank(userRaw.rank) : rankFromRating(currentRating),
-    maxRank: userRaw.maxRank ? capitalizeRank(userRaw.maxRank) : rankFromRating(maxRating),
+    rank: userRaw.rank
+      ? capitalizeRank(userRaw.rank)
+      : currentRating > 0
+        ? rankFromRating(currentRating)
+        : "Unrated",
+    maxRank: userRaw.maxRank
+      ? capitalizeRank(userRaw.maxRank)
+      : maxRating > 0
+        ? rankFromRating(maxRating)
+        : "Unrated",
     avatar: userRaw.titlePhoto,
     firstName: userRaw.firstName,
     organization: userRaw.organization,

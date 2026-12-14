@@ -66,7 +66,7 @@ const CHANGELOG_ITEMS = [
 
 export function HelpFeedbackModal() {
   const pathname = usePathname();
-  const { profile, submitSupportTicket, startProductTour } = useMonodot();
+  const { profile, submitSupportTicket } = useMonodot();
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<HelpModalTab>("issue");
@@ -367,17 +367,7 @@ export function HelpFeedbackModal() {
                     </kbd>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#71717a] pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpen(false);
-                        startProductTour();
-                      }}
-                      className="text-[#a1a1aa] hover:text-[#fafafa] cursor-pointer"
-                    >
-                      Replay Website Tour ↗
-                    </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2 text-[12px] text-[#71717a] pt-1">
                     <button
                       type="button"
                       onClick={() => setTab("issue")}

@@ -3,6 +3,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 export type TelemetryCategory =
   | "ai_prompt"
   | "cf_sync"
+  | "optimize"
+  | "onboarding"
   | "user"
   | "ai"
   | "library"

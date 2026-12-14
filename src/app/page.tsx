@@ -124,9 +124,9 @@ export default function ProductLandingPage() {
     <div className="relative min-h-screen bg-[#050507] text-[#fafafa] overflow-x-clip">
       <LandingBackground />
 
-      <div className="relative z-10">
+      <div className="relative z-10 pt-14">
       {/* 1. CLEAN PUBLIC NAVBAR */}
-      <header className="sticky top-0 z-50 h-14 border-b border-white/[0.06] bg-[#050507]/80 backdrop-blur-xl">
+      <header className="fixed top-0 inset-x-0 z-50 h-14 border-b border-white/[0.06] bg-[#050507]/80 backdrop-blur-xl">
         <div className="max-w-[1140px] mx-auto h-full px-6 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5">
             <MonodotMark className="w-6 h-6" />

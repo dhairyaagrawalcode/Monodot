@@ -79,7 +79,6 @@ interface NavItemDef {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: number;
-  tourId: string;
 }
 
 function ReorderableNavItem({
@@ -118,7 +117,6 @@ function ReorderableNavItem({
         <Link
           href={item.href}
           draggable={false}
-          data-tour={item.tourId}
           aria-current={active ? "page" : undefined}
           title={effectiveCollapsed ? item.label : undefined}
           className="flex items-center gap-3 min-w-0 flex-1 h-full"
@@ -398,37 +396,32 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
   }, []);
 
   const baseNavItems: NavItemDef[] = [
-    { href: "/coach", label: "Today", icon: Sparkles, tourId: "nav-today" },
+    { href: "/coach", label: "Today", icon: Sparkles },
     {
       href: "/roadmap",
       label: "Roadmap",
       icon: GitBranch,
-      tourId: "nav-roadmap",
     },
     {
       href: "/analysis",
       label: "My Progress",
       icon: BarChart3,
-      tourId: "nav-progress",
     },
     {
       href: "/solved",
       label: "Solved",
       icon: Code2,
-      tourId: "nav-solved",
     },
     {
       href: "/upsolve",
       label: "Bookmarks",
       icon: Bookmark,
       badge: bookmarkCount,
-      tourId: "nav-bookmarks",
     },
     {
       href: "/settings",
       label: "Settings",
       icon: Settings,
-      tourId: "nav-settings",
     },
   ];
 
@@ -562,7 +555,6 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
             {/* Help & Report Issue Trigger */}
             <button
               type="button"
-              data-tour="help-btn"
               onClick={() => triggerHelpModal("issue")}
               title="Help & Report an Issue"
               className="w-full h-8 pl-[13px] pr-2.5 rounded-xl flex items-center gap-3 text-[12.5px] text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.04] transition-colors overflow-hidden whitespace-nowrap cursor-pointer"
@@ -580,7 +572,6 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
 
           {/* Quiet Strava-Style Daily Habit Tracker (Skeleton until hydrated — zero demo flash) */}
           <div
-            data-tour="habit-strip"
             className={`relative rounded-xl bg-[#0c0c0f] border border-white/[0.07] overflow-hidden ${
               entrancePhase === "opening"
                 ? "transition-[height] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)]"

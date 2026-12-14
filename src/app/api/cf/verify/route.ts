@@ -54,7 +54,8 @@ export async function POST(req: NextRequest) {
       cfUser.handle,
       timezone,
       targetRating,
-      googleEmail
+      googleEmail,
+      cfUser
     );
 
     // Cache verified handle in Supabase Postgres immediately

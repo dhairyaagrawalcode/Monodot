@@ -26,6 +26,16 @@ export interface CFProfile {
   fullName?: string;
   age?: number;
   background?: "School Student" | "College Student" | "Working / Self-Taught";
+  college?: string;
+  monodotMeta?: {
+    joinedAt: string;
+    baselineRating: number;
+    baselineSolvedCount: number;
+    college?: string;
+    background?: string;
+    onboardingCompleted?: boolean;
+    onboardedAt?: string;
+  };
 }
 
 export interface ContestProblemSlot {
@@ -183,7 +193,7 @@ export interface AdminVerificationLog {
 
 export interface AdminConfig {
   // AI Coach Policy & Rate Limits
-  aiModel: "gemini-2.5-flash" | "gemini-2.5-flash-lite";
+  aiModel: "gemini-3.5-flash-lite" | "gemini-3.5-flash";
   aiTemperature: number;
   maxProblemsPerReply: number;
   dailyPromptLimitPerUser: number;

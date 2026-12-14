@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: [
+    "10.186.246.205",
+    "*.trycloudflare.com",
+    "*.lhr.life",
+  ],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
