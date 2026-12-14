@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   Check,
@@ -16,86 +17,93 @@ import {
   GitBranch,
   PlayCircle,
   Sparkles,
+  Target,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useMonodot } from "@/context/monodot-context";
-import { CP_ROADMAP_TOPICS, RoadmapTopicNode } from "@/lib/cp-roadmap";
+import {
+  CP_ROADMAP_STAGES,
+  CP_ROADMAP_TOPICS,
+  parseTopicRatingRange,
+  RoadmapStage,
+  RoadmapTopicNode,
+} from "@/lib/cp-roadmap";
 
 const ROADMAP_STORAGE_KEY = "monodot_roadmap_completed_v1";
 
-// Visual DAG canvas coordinates (viewBox 1000 x 880) — true NeetCode / roadmap.sh skill tree
+type RoadmapTrack = "my-path" | "unrated" | "pupil" | "expert" | "master" | "all";
+
 interface NodePos {
   id: string;
-  x: number; // center X in 0..1000
-  y: number; // center Y in 0..880
+  x: number; // 0..1000
+  y: number;
 }
 
-const FLOW_NODES: NodePos[] = [
-  // Row 1: Foundations (0 -> 900)
-  { id: "setup-fast-io", x: 350, y: 78 },
-  { id: "time-complexity", x: 650, y: 78 },
-
-  // Row 2: Core Arrays & Prefix Spine
-  { id: "arrays-prefix-sums", x: 500, y: 210 },
-
-  // Row 3: Pupil Pillars (900 -> 1200)
-  { id: "sorting-greedy", x: 200, y: 355 },
-  { id: "two-pointers", x: 500, y: 355 },
-  { id: "number-theory-basics", x: 800, y: 355 },
-
-  // Row 4: Specialist Toolkit (1200 -> 1400)
-  { id: "binary-search", x: 200, y: 505 },
-  { id: "bitmasks-xor", x: 500, y: 505 },
-  { id: "recursion-backtracking", x: 800, y: 505 },
-
-  // Row 5: Expert Pillars (1400 -> 1600)
-  { id: "graphs-bfs-dfs", x: 145, y: 660 },
-  { id: "shortest-paths", x: 382, y: 660 },
-  { id: "trees-dfs", x: 618, y: 660 },
-  { id: "dynamic-programming", x: 855, y: 660 },
-
-  // Row 6: Candidate Master (1600 -> 1900)
-  { id: "dsu-segment-trees", x: 500, y: 808 },
-];
-
-const FLOW_EDGES: [string, string][] = [
-  ["setup-fast-io", "arrays-prefix-sums"],
-  ["time-complexity", "arrays-prefix-sums"],
-  ["arrays-prefix-sums", "sorting-greedy"],
+// Directed prerequisite edges across all 24 topics
+const ALL_TOPIC_EDGES: [string, string][] = [
+  // Stage 1 -> Stage 2
+  ["setup-fast-io", "sorting-greedy"],
+  ["time-complexity", "sorting-greedy"],
+  ["math-basics-implementation", "strings-hashing-basics"],
+  ["math-basics-implementation", "number-theory-basics"],
   ["arrays-prefix-sums", "two-pointers"],
-  ["arrays-prefix-sums", "number-theory-basics"],
+  ["arrays-prefix-sums", "sorting-greedy"],
+  // Stage 2 -> Stage 3
   ["sorting-greedy", "binary-search"],
+  ["sorting-greedy", "constructive-algorithms"],
+  ["strings-hashing-basics", "constructive-algorithms"],
   ["two-pointers", "binary-search"],
   ["two-pointers", "bitmasks-xor"],
   ["number-theory-basics", "bitmasks-xor"],
+  ["number-theory-basics", "combinatorics-probability"],
   ["number-theory-basics", "recursion-backtracking"],
+  // Stage 3 -> Stage 4
   ["binary-search", "graphs-bfs-dfs"],
+  ["constructive-algorithms", "game-theory"],
   ["bitmasks-xor", "shortest-paths"],
   ["recursion-backtracking", "trees-dfs"],
   ["recursion-backtracking", "dynamic-programming"],
-  ["graphs-bfs-dfs", "dsu-segment-trees"],
-  ["shortest-paths", "dsu-segment-trees"],
+  ["combinatorics-probability", "dynamic-programming"],
+  // Stage 4 -> Stage 5
+  ["graphs-bfs-dfs", "dsu-mst"],
+  ["shortest-paths", "dsu-mst"],
   ["trees-dfs", "dsu-segment-trees"],
-  ["dynamic-programming", "dsu-segment-trees"],
+  ["dynamic-programming", "dp-advanced"],
+  ["game-theory", "dp-advanced"],
+  ["graphs-bfs-dfs", "string-algorithms"],
+  // Stage 5 -> Stage 6
+  ["dsu-mst", "flows-advanced-graphs"],
+  ["dsu-segment-trees", "lca-binary-lifting"],
+  ["dp-advanced", "lca-binary-lifting"],
+  ["string-algorithms", "flows-advanced-graphs"],
 ];
 
-const TIER_BANDS = [
-  { y: 78, label: "0 → 900", rank: "NEWBIE" },
-  { y: 210, label: "800 → 1000", rank: "BASICS" },
-  { y: 355, label: "900 → 1200", rank: "PUPIL" },
-  { y: 505, label: "1200 → 1400", rank: "SPECIALIST" },
-  { y: 660, label: "1400 → 1600", rank: "EXPERT" },
-  { y: 808, label: "1600 → 1900", rank: "CM" },
-];
+function getVisibleStagesForTrack(
+  track: RoadmapTrack,
+  userRating: number
+): RoadmapStage[] {
+  if (track === "all") return CP_ROADMAP_STAGES;
+  if (track === "unrated") return CP_ROADMAP_STAGES.slice(0, 4);
+  if (track === "pupil") return CP_ROADMAP_STAGES.slice(0, 4);
+  if (track === "expert") return CP_ROADMAP_STAGES.slice(2, 5);
+  if (track === "master") return CP_ROADMAP_STAGES.slice(3, 6);
 
-export default function BeginnerCPRoadmapPage() {
+  // "my-path": dynamically select stages around the user's real Codeforces rating
+  if (userRating <= 0) return CP_ROADMAP_STAGES.slice(0, 4); // Unrated: Stages 1..4
+  if (userRating < 1100) return CP_ROADMAP_STAGES.slice(0, 4); // Newbie (e.g. 850): Stages 1..4
+  if (userRating < 1350) return CP_ROADMAP_STAGES.slice(1, 5); // Pupil: Stages 2..5
+  if (userRating < 1650) return CP_ROADMAP_STAGES.slice(2, 6); // Specialist / 1500: Stages 3..6
+  return CP_ROADMAP_STAGES.slice(3, 6); // Expert / CM+: Stages 4..6
+}
+
+export default function DynamicCPRoadmapPage() {
   const router = useRouter();
-  const { analytics, setDraftPrompt } = useMonodot();
+  const { profile, settings, analytics, setDraftPrompt } = useMonodot();
 
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [drawerTopicId, setDrawerTopicId] = useState<string | null>(null);
-  const [showStartGuide, setShowStartGuide] = useState(true);
+  const [track, setTrack] = useState<RoadmapTrack>("my-path");
 
   useEffect(() => {
     try {
@@ -134,9 +142,16 @@ export default function BeginnerCPRoadmapPage() {
   );
 
   const tagStatsByKey = useMemo(() => {
-    const map = new Map<string, { solved: number; accuracy: number }>();
+    const map = new Map<
+      string,
+      { solved: number; accuracy: number; isWeak: boolean }
+    >();
     for (const ts of analytics.tagStats ?? []) {
-      map.set(ts.tag.toLowerCase(), { solved: ts.solved, accuracy: ts.accuracy });
+      map.set(ts.tag.toLowerCase(), {
+        solved: ts.solved,
+        accuracy: ts.accuracy,
+        isWeak: ts.isWeak,
+      });
     }
     return map;
   }, [analytics.tagStats]);
@@ -147,37 +162,179 @@ export default function BeginnerCPRoadmapPage() {
     return map;
   }, []);
 
-  const posMap = useMemo(() => {
-    const map = new Map<string, NodePos>();
-    for (const p of FLOW_NODES) map.set(p.id, p);
-    return map;
-  }, []);
+  // Effective rating used for highlighting focus nodes (either user's real rating or selected preview track)
+  const effectiveRating = useMemo(() => {
+    if (track === "unrated") return 0;
+    if (track === "pupil") return 950;
+    if (track === "expert") return 1450;
+    if (track === "master") return 1750;
+    return profile.rating || 0;
+  }, [track, profile.rating]);
+
+  const visibleStages = useMemo(
+    () => getVisibleStagesForTrack(track, profile.rating || 0),
+    [track, profile.rating]
+  );
+
+  // Dynamically compute DAG row positions & canvas height for visible stages
+  const { flowNodes, posMap, tierBands, canvasHeight, visibleEdges } =
+    useMemo(() => {
+      const ROW_GAP = 148;
+      const TOP_PAD = 76;
+      const nodes: NodePos[] = [];
+      const bands: {
+        id: number;
+        y: number;
+        label: string;
+        rank: string;
+        isCurrentBand: boolean;
+      }[] = [];
+
+      visibleStages.forEach((stage, stageIdx) => {
+        const y = TOP_PAD + stageIdx * ROW_GAP;
+        const count = stage.topicIds.length;
+        // Reserve 0..115 on the 1120px canvas strictly for left-edge tier labels so cards never overlap them
+        const leftBound =
+          count >= 5 ? 205 : count === 4 ? 245 : count === 3 ? 315 : 435;
+        const rightBound =
+          count >= 5 ? 1025 : count === 4 ? 985 : count === 3 ? 915 : 795;
+
+        stage.topicIds.forEach((tid, idx) => {
+          const x =
+            count === 1
+              ? 615
+              : Math.round(
+                  leftBound + (idx * (rightBound - leftBound)) / (count - 1)
+                );
+          nodes.push({ id: tid, x, y });
+        });
+
+        const isCurrentBand =
+          effectiveRating === 0
+            ? stage.id === 1
+            : effectiveRating >= stage.minRating - 100 &&
+              effectiveRating <= stage.maxRating + 50;
+
+        bands.push({
+          id: stage.id,
+          y,
+          label: stage.ratingBand,
+          rank: stage.rankLabel,
+          isCurrentBand,
+        });
+      });
+
+      const pMap = new Map<string, NodePos>();
+      for (const n of nodes) pMap.set(n.id, n);
+
+      const edges = ALL_TOPIC_EDGES.filter(
+        ([from, to]) => pMap.has(from) && pMap.has(to)
+      );
+
+      return {
+        flowNodes: nodes,
+        posMap: pMap,
+        tierBands: bands,
+        canvasHeight: Math.max(420, TOP_PAD + (visibleStages.length - 1) * ROW_GAP + 95),
+        visibleEdges: edges,
+      };
+    }, [visibleStages, effectiveRating]);
+
+  // Compute dynamic node status for the current user's rating + CF tag telemetry
+  const getNodeStatus = (topic: RoadmapTopicNode) => {
+    const manualDone = completedSet.has(topic.id);
+    const liveTag = topic.cfTagKey ? tagStatsByKey.get(topic.cfTagKey) : undefined;
+    const { min, max } = parseTopicRatingRange(topic.ratingRange);
+
+    const isWeakSpot = Boolean(liveTag?.isWeak) && !manualDone;
+    const isAutoCleared =
+      !manualDone &&
+      !isWeakSpot &&
+      effectiveRating > 0 &&
+      max < effectiveRating - 150;
+    const isFocusBand =
+      !manualDone &&
+      (effectiveRating === 0
+        ? topic.stageId === 1
+        : min <= effectiveRating + 300 && max >= effectiveRating - 100);
+
+    return {
+      manualDone,
+      isAutoCleared,
+      isWeakSpot,
+      isFocusBand,
+      liveTag,
+    };
+  };
 
   const activeTopic = drawerTopicId ? topicMap.get(drawerTopicId) ?? null : null;
 
-  // Recommend the very next uncompleted topic in order
-  const nextRecommendedId = useMemo(() => {
-    const first = CP_ROADMAP_TOPICS.find((t) => !completedSet.has(t.id));
-    return first?.id ?? null;
-  }, [completedSet]);
+  // Dynamically pick top 3 recommended topics right now based on weak CF tags + current rating band
+  const recommendedTopics = useMemo(() => {
+    const visibleTopics = flowNodes
+      .map((n) => topicMap.get(n.id))
+      .filter((t): t is RoadmapTopicNode => Boolean(t));
+
+    const uncompleted = visibleTopics.filter((t) => !completedSet.has(t.id));
+
+    const scored = uncompleted.map((t) => {
+      const { min, max } = parseTopicRatingRange(t.ratingRange);
+      const liveTag = t.cfTagKey ? tagStatsByKey.get(t.cfTagKey) : undefined;
+      let score = 0;
+
+      // Strong boost if user's real CF tagStats say this topic is weak
+      if (liveTag?.isWeak) score += 50;
+
+      // Boost topics in the user's immediate growth window [rating - 50, rating + 300]
+      if (effectiveRating === 0) {
+        if (t.stageId === 1) score += 40;
+      } else {
+        if (min <= effectiveRating + 250 && max >= effectiveRating - 50) {
+          score += 35;
+        }
+        // Slight preference for topics slightly above current rating
+        const mid = (min + max) / 2;
+        const dist = Math.abs(mid - (effectiveRating + 150));
+        score += Math.max(0, 20 - dist / 40);
+      }
+
+      return { topic: t, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 3).map((s) => s.topic);
+  }, [flowNodes, topicMap, completedSet, tagStatsByKey, effectiveRating]);
+
+  const nextRecommendedId = recommendedTopics[0]?.id ?? null;
 
   const totalTopics = CP_ROADMAP_TOPICS.length;
   const completedCount = completedIds.length;
-  const progressPct = Math.round((completedCount / Math.max(1, totalTopics)) * 100);
+  const progressPct = Math.round(
+    (completedCount / Math.max(1, totalTopics)) * 100
+  );
 
   const handlePracticeInCoach = (topic: RoadmapTopicNode) => {
-    setDraftPrompt(topic.coachPrompt);
+    const ratingContext =
+      profile.rating > 0
+        ? `I'm currently rated ${profile.rating} (${profile.rank}) aiming for ${settings.targetRating}. `
+        : "I'm currently unrated on Codeforces. ";
+    setDraftPrompt(`${ratingContext}${topic.coachPrompt}`);
     router.push("/coach");
   };
+
+  const trackLabel =
+    effectiveRating <= 0
+      ? "Unrated → 1200 Pupil"
+      : `${effectiveRating} → ${Math.max(effectiveRating + 250, settings.targetRating)} ${settings.targetRankLabel}`;
 
   const topBarLeft = (
     <div className="flex items-center gap-2.5 min-w-0">
       <h1 className="text-[14.5px] font-semibold text-[#fafafa] tracking-[-0.015em]">
-        Beginner CP Roadmap
+        Dynamic CP Roadmap
       </h1>
       <span className="text-white/15">·</span>
       <span className="text-[12px] text-[#71717a] truncate">
-        Click any node for YouTube videos, docs &amp; starter problems
+        {totalTopics} topics adapted to {profile.rating > 0 ? `${profile.rating} ${profile.rank}` : "Unrated"}
       </span>
     </div>
   );
@@ -193,6 +350,19 @@ export default function BeginnerCPRoadmapPage() {
     </div>
   );
 
+  const TRACK_OPTIONS: { id: RoadmapTrack; label: string }[] = [
+    {
+      id: "my-path",
+      label:
+        profile.rating > 0 ? `My Path (${profile.rating})` : "My Path (Unrated)",
+    },
+    { id: "unrated", label: "0 → 1200" },
+    { id: "pupil", label: "850 → 1400" },
+    { id: "expert", label: "1200 → 1650" },
+    { id: "master", label: "1500 → 2100+" },
+    { id: "all", label: `All ${totalTopics} Topics` },
+  ];
+
   return (
     <AppShell topBarLeft={topBarLeft} topBarRight={topBarRight}>
       <div className="relative flex-1 min-h-0 overflow-y-auto">
@@ -205,48 +375,131 @@ export default function BeginnerCPRoadmapPage() {
             backgroundSize: "24px 24px",
           }}
         >
-          <div className="max-w-[1060px] mx-auto space-y-5">
-            {/* Step 0: New to Competitive Programming Quickstart Banner */}
-            {showStartGuide && (
-              <div className="rounded-2xl bg-[#0e0e12]/95 border border-white/[0.085] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-[1100px] mx-auto space-y-5">
+            {/* Dynamic Personalized Roadmap Header + Track Switcher */}
+            <div className="rounded-2xl bg-[#0e0e12]/95 border border-white/[0.085] p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div className="w-9 h-9 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center shrink-0 mt-0.5">
                     <Compass className="w-4 h-4 text-[#fafafa]" />
                   </div>
                   <div className="space-y-1">
-                    <div className="text-[13.5px] font-semibold text-[#fafafa]">
-                      Brand new to Codeforces? Follow this skill tree top-to-bottom.
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[14px] font-semibold text-[#fafafa]">
+                        Personalized Path: {trackLabel}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.09] font-mono text-[10.5px] text-[#a1a1aa]">
+                        {flowNodes.length} active nodes
+                      </span>
                     </div>
-                    <div className="text-[12px] text-[#a1a1aa] leading-[18px]">
-                      1. Pick <strong className="text-[#e4e4e7]">C++20</strong> (recommended) or Python 3 &nbsp;·&nbsp; 2. Give every <strong className="text-[#e4e4e7]">Div. 4 &amp; Div. 3</strong> round &nbsp;·&nbsp; 3. Click any node below to watch the best video, read the guide, and solve 2 starter problems.
-                    </div>
+                    <p className="text-[12px] text-[#a1a1aa] leading-[18px]">
+                      {effectiveRating === 0
+                        ? "Starting from scratch: build fast I/O, complexity intuition, and basic math first before jumping into Pupil patterns."
+                        : effectiveRating < 1100
+                          ? `At ${effectiveRating}, skip re-learning syntax — sharpen arrays, greedy, two pointers, and basic number theory to break 1200 Pupil.`
+                          : effectiveRating < 1450
+                            ? `At ${effectiveRating}, foundations are cleared — focus on binary search, constructive invariants, bitmasks, and core graphs/DP to reach Expert.`
+                            : `At ${effectiveRating}, push past Div. 2 C/D with trees, advanced DP, DSU/Segment Trees, string algorithms, and master-tier graph theory.`}
+                    </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowStartGuide(false)}
-                  aria-label="Dismiss guide"
-                  className="text-[#71717a] hover:text-[#fafafa] p-1 rounded-lg hover:bg-white/[0.06] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+
+                {/* Rating Track Switcher */}
+                <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#09090b] border border-white/[0.08]">
+                  {TRACK_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTrack(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg font-mono text-[11px] transition-colors cursor-pointer ${
+                        track === opt.id
+                          ? "bg-[#fafafa] text-[#09090b] font-semibold"
+                          : "text-[#a1a1aa] hover:text-[#fafafa]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            )}
+
+              {/* Recommended Next Focus Pills */}
+              {recommendedTopics.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.06]">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#71717a] mr-1">
+                    <Target className="w-3 h-3 text-[#38bdf8]" />
+                    <span>Recommended next:</span>
+                  </span>
+                  {recommendedTopics.map((topic, idx) => {
+                    const liveTag = topic.cfTagKey
+                      ? tagStatsByKey.get(topic.cfTagKey)
+                      : undefined;
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        onClick={() => setDrawerTopicId(topic.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.09] hover:border-white/[0.2] text-[12px] text-[#e4e4e7] transition-colors cursor-pointer"
+                      >
+                        <span className="font-mono text-[10px] text-[#71717a]">
+                          #{idx + 1}
+                        </span>
+                        <span>{topic.shortTitle}</span>
+                        {liveTag?.isWeak && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 font-mono text-[9.5px]">
+                            Weak
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Legend */}
+            <div className="flex flex-wrap items-center gap-4 px-1 text-[11px] text-[#71717a]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#fafafa]" />
+                <span>Recommended Next</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#38bdf8]" />
+                <span>Your Rating Band</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                <span>Weak Spot (from CF)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#34d399]" />
+                <span>Mastered</span>
+              </span>
+            </div>
 
             {/* VISUAL INTERACTIVE SKILL-TREE FLOWCHART CANVAS */}
             <div className="relative w-full overflow-x-auto pb-6">
-              <div className="relative mx-auto min-w-[860px] max-w-[1000px] h-[890px]">
-                {/* Left-edge Subtle Rating Tier Markers */}
-                {TIER_BANDS.map((tier) => (
+              <div
+                className="relative mx-auto min-w-[1040px] max-w-[1120px]"
+                style={{ height: `${canvasHeight}px` }}
+              >
+                {/* Left-edge Subtle Rating Tier Markers (dedicated 0..108px gutter) */}
+                {tierBands.map((tier) => (
                   <div
-                    key={tier.rank}
+                    key={tier.id}
                     style={{ top: `${tier.y}px` }}
-                    className="absolute left-0 -translate-y-1/2 pointer-events-none hidden xl:flex flex-col"
+                    className="absolute left-0 -translate-y-1/2 pointer-events-none flex flex-col w-[104px] pr-2"
                   >
-                    <span className="font-mono text-[9.5px] tracking-widest text-[#52525b]">
+                    <span
+                      className={`font-mono text-[9px] tracking-widest leading-tight ${
+                        tier.isCurrentBand
+                          ? "text-[#38bdf8] font-semibold"
+                          : "text-[#52525b]"
+                      }`}
+                    >
                       {tier.rank}
                     </span>
-                    <span className="font-mono text-[10px] text-[#3f3f46]">
+                    <span className="font-mono text-[10px] text-[#3f3f46] whitespace-nowrap">
                       {tier.label}
                     </span>
                   </div>
@@ -254,7 +507,7 @@ export default function BeginnerCPRoadmapPage() {
 
                 {/* Curved SVG Flowchart Edges */}
                 <svg
-                  viewBox="0 0 1000 890"
+                  viewBox={`0 0 1120 ${canvasHeight}`}
                   className="absolute inset-0 w-full h-full pointer-events-none"
                   preserveAspectRatio="none"
                 >
@@ -283,7 +536,7 @@ export default function BeginnerCPRoadmapPage() {
                     </marker>
                   </defs>
 
-                  {FLOW_EDGES.map(([fromId, toId]) => {
+                  {visibleEdges.map(([fromId, toId]) => {
                     const from = posMap.get(fromId);
                     const to = posMap.get(toId);
                     if (!from || !to) return null;
@@ -319,15 +572,18 @@ export default function BeginnerCPRoadmapPage() {
                 </svg>
 
                 {/* Interactive Flowchart Topic Nodes */}
-                {FLOW_NODES.map((pos) => {
+                {flowNodes.map((pos) => {
                   const topic = topicMap.get(pos.id);
                   if (!topic) return null;
-                  const isDone = completedSet.has(topic.id);
+                  const {
+                    manualDone,
+                    isAutoCleared,
+                    isWeakSpot,
+                    isFocusBand,
+                    liveTag,
+                  } = getNodeStatus(topic);
                   const isSelected = drawerTopicId === topic.id;
                   const isNextUp = nextRecommendedId === topic.id;
-                  const liveTag = topic.cfTagKey
-                    ? tagStatsByKey.get(topic.cfTagKey)
-                    : undefined;
 
                   return (
                     <button
@@ -335,45 +591,68 @@ export default function BeginnerCPRoadmapPage() {
                       type="button"
                       onClick={() => setDrawerTopicId(topic.id)}
                       style={{
-                        left: `${(pos.x / 1000) * 100}%`,
+                        left: `${(pos.x / 1120) * 100}%`,
                         top: `${pos.y}px`,
                       }}
-                      className={`group absolute -translate-x-1/2 -translate-y-1/2 w-[198px] rounded-2xl px-3.5 py-3 text-left border transition-all duration-200 cursor-pointer ${
+                      className={`group absolute -translate-x-1/2 -translate-y-1/2 w-[166px] rounded-2xl px-3 py-2.5 text-left border transition-all duration-200 cursor-pointer ${
                         isSelected
                           ? "bg-[#17171d] border-white/45 shadow-[0_0_0_1px_rgba(255,255,255,0.2),0_14px_34px_rgba(0,0,0,0.75)] scale-[1.03] z-20"
-                          : isDone
+                          : manualDone
                             ? "bg-[#0c1512] border-[#10b981]/45 hover:border-[#34d399] shadow-[0_8px_24px_rgba(0,0,0,0.55)] z-10"
-                            : isNextUp
-                              ? "bg-[#121217] border-white/30 hover:border-white/50 shadow-[0_0_24px_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.65)] z-10"
-                              : "bg-[#0e0e12]/95 border-white/[0.09] hover:border-white/[0.24] hover:bg-[#131318] shadow-[0_8px_24px_rgba(0,0,0,0.5)] z-10"
+                            : isWeakSpot
+                              ? "bg-[#17120c] border-amber-500/40 hover:border-amber-400 shadow-[0_8px_24px_rgba(0,0,0,0.6)] z-10"
+                              : isNextUp
+                                ? "bg-[#121217] border-white/35 hover:border-white/55 shadow-[0_0_24px_rgba(255,255,255,0.08),0_10px_28px_rgba(0,0,0,0.65)] z-10"
+                                : isFocusBand
+                                  ? "bg-[#0f131a] border-[#38bdf8]/35 hover:border-[#38bdf8]/65 shadow-[0_8px_24px_rgba(0,0,0,0.55)] z-10"
+                                  : isAutoCleared
+                                    ? "bg-[#0b0b0e]/80 border-white/[0.06] opacity-75 hover:opacity-100 hover:border-white/[0.18] z-10"
+                                    : "bg-[#0e0e12]/95 border-white/[0.09] hover:border-white/[0.24] hover:bg-[#131318] shadow-[0_8px_24px_rgba(0,0,0,0.5)] z-10"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] text-[#71717a] uppercase tracking-wider">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-mono text-[9.5px] text-[#71717a] uppercase tracking-wider">
                           {topic.ratingRange}
                         </span>
-                        {isDone ? (
+                        {manualDone ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
+                        ) : isWeakSpot ? (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-mono text-[8.5px] font-semibold uppercase">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            Weak
+                          </span>
                         ) : isNextUp ? (
-                          <span className="px-1.5 py-0.5 rounded bg-white text-[#09090b] font-mono text-[9px] font-bold uppercase">
-                            Start
+                          <span className="px-1.5 py-0.5 rounded bg-white text-[#09090b] font-mono text-[8.5px] font-bold uppercase">
+                            Next
+                          </span>
+                        ) : isFocusBand ? (
+                          <span className="px-1.5 py-0.5 rounded bg-[#38bdf8]/15 text-[#38bdf8] font-mono text-[8.5px] font-semibold uppercase">
+                            Focus
+                          </span>
+                        ) : isAutoCleared ? (
+                          <span className="font-mono text-[8.5px] text-[#52525b] uppercase">
+                            Base
                           </span>
                         ) : (
-                          <span className="w-2 h-2 rounded-full bg-white/[0.15] group-hover:bg-white/45 transition-colors" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-white/[0.15] group-hover:bg-white/45 transition-colors" />
                         )}
                       </div>
 
-                      <div className="text-[13px] font-semibold text-[#fafafa] mt-1 truncate">
+                      <div className="text-[12.5px] font-semibold text-[#fafafa] mt-1 truncate">
                         {topic.shortTitle}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 mt-1.5 text-[10.5px] text-[#71717a]">
+                      <div className="flex items-center justify-between gap-2 mt-1.5 text-[10px] text-[#71717a]">
                         <span>
                           {topic.videos.length}v · {topic.docs.length}d
                         </span>
                         {liveTag && liveTag.solved > 0 ? (
-                          <span className="font-mono text-[#34d399]">
-                            {liveTag.solved} solved
+                          <span
+                            className={`font-mono ${
+                              liveTag.isWeak ? "text-amber-300" : "text-[#34d399]"
+                            }`}
+                          >
+                            {liveTag.solved} AC
                           </span>
                         ) : (
                           <span>{topic.estimatedTime}</span>

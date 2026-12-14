@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
     const bucket = dailyMap.get(evDay);
     const parsed = safeParseJson(ev.detail);
 
-    if (ev.category === "ai_prompt") {
+    if (ev.category === "ai_prompt" || ev.category === "optimize") {
       totalPrompts30d++;
       if (ev.action === "optimize_code") {
         optimizerRuns30d++;
@@ -426,11 +426,24 @@ export async function GET(req: NextRequest) {
             ? `${Math.round(minsAgo / 60)}h ago`
             : `${Math.round(minsAgo / 1440)}d ago`;
 
+    const extMeta = (meta ?? {}) as Record<string, unknown>;
+    const customLimit =
+      typeof extMeta.customDailyLimit === "number"
+        ? extMeta.customDailyLimit
+        : null;
+
     return {
       id: `cf-${handleLower}`,
       handle: prof.handle || row.cf_handle,
+      fullName: prof.fullName || "",
       email: prof.googleEmail || "—",
       college: campusName,
+      background:
+        (typeof extMeta.background === "string" && extMeta.background) ||
+        prof.background ||
+        "",
+      role:
+        (typeof extMeta.role === "string" && extMeta.role) || "student",
       ratingLabel: `${rating} ${rank}`,
       rating,
       baselineRating,
@@ -449,8 +462,17 @@ export async function GET(req: NextRequest) {
         year: "numeric",
       }),
       promptsToday: promptsTodayByHandle.get(handleLower) ?? 0,
-      dailyLimit: 40,
-      suspended: false,
+      dailyLimit: customLimit ?? 40,
+      customDailyLimit: customLimit,
+      suspended: Boolean(extMeta.suspended),
+      suspendedReason:
+        typeof extMeta.suspendedReason === "string"
+          ? extMeta.suspendedReason
+          : "",
+      aiDisabled: Boolean(extMeta.aiDisabled),
+      onboardingCompleted: Boolean(extMeta.onboardingCompleted),
+      adminNotes:
+        typeof extMeta.adminNotes === "string" ? extMeta.adminNotes : "",
     };
   });
 

@@ -121,7 +121,18 @@ export async function getCFProblemset(): Promise<RawCFProblem[]> {
   return FALLBACK_PROBLEMS;
 }
 
-export async function fetchCFUser(handle: string) {
+export interface RawCFUser {
+  handle: string;
+  rating?: number;
+  maxRating?: number;
+  rank?: string;
+  maxRank?: string;
+  titlePhoto?: string;
+  firstName?: string;
+  organization?: string;
+}
+
+export async function fetchCFUser(handle: string): Promise<RawCFUser> {
   const clean = handle.trim();
   const res = await fetch(
     `https://codeforces.com/api/user.info?handles=${encodeURIComponent(clean)}`,
@@ -131,16 +142,7 @@ export async function fetchCFUser(handle: string) {
   if (json.status !== "OK" || !json.result?.[0]) {
     throw new Error(json.comment || `Codeforces handle "${clean}" not found.`);
   }
-  return json.result[0] as {
-    handle: string;
-    rating?: number;
-    maxRating?: number;
-    rank?: string;
-    maxRank?: string;
-    titlePhoto?: string;
-    firstName?: string;
-    organization?: string;
-  };
+  return json.result[0] as RawCFUser;
 }
 
 function formatDateInTz(epochSeconds: number, timezone: string): string {

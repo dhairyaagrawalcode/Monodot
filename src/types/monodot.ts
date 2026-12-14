@@ -161,12 +161,20 @@ export interface RecommendedProblem {
   isContestUpsolve?: boolean;
 }
 
+export interface ChatCodeBlock {
+  title?: string;
+  language: string;
+  code: string;
+  complexity?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   guidingQuestion?: string;
   contextLabel?: string;
+  codeBlock?: ChatCodeBlock;
   resources?: StudyResource[];
   problems?: RecommendedProblem[];
   createdAt: string;

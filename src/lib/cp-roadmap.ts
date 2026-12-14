@@ -33,6 +33,9 @@ export interface RoadmapStage {
   badge: string;
   title: string;
   ratingBand: string;
+  minRating: number;
+  maxRating: number;
+  rankLabel: string;
   subtitle: string;
   topicIds: string[];
 }
@@ -42,43 +45,111 @@ export const CP_ROADMAP_STAGES: RoadmapStage[] = [
     id: 1,
     badge: "STAGE 1",
     title: "Foundations & First Contests",
-    ratingBand: "0 → 900 · Newbie",
-    subtitle: "Set up fast I/O, understand constraints, and solve Div. 4 / Div. 3 A & B cleanly.",
-    topicIds: ["setup-fast-io", "time-complexity", "arrays-prefix-sums"],
+    ratingBand: "0 → 950",
+    minRating: 0,
+    maxRating: 950,
+    rankLabel: "UNRATED / NEWBIE",
+    subtitle:
+      "Fast I/O, complexity intuition, simulation, and arrays to clear Div. 4 & Div. 3 A/B cleanly.",
+    topicIds: [
+      "setup-fast-io",
+      "time-complexity",
+      "math-basics-implementation",
+      "arrays-prefix-sums",
+    ],
   },
   {
     id: 2,
     badge: "STAGE 2",
     title: "Core Thinking Patterns",
-    ratingBand: "900 → 1200 · Pupil",
-    subtitle: "Master greedy observations, two pointers, and essential number theory.",
-    topicIds: ["sorting-greedy", "two-pointers", "number-theory-basics"],
+    ratingBand: "950 → 1200",
+    minRating: 950,
+    maxRating: 1200,
+    rankLabel: "PUPIL",
+    subtitle:
+      "Master greedy observations, string patterns, two pointers, and essential number theory.",
+    topicIds: [
+      "sorting-greedy",
+      "strings-hashing-basics",
+      "two-pointers",
+      "number-theory-basics",
+    ],
   },
   {
     id: 3,
     badge: "STAGE 3",
     title: "Problem-Solving Toolkit",
-    ratingBand: "1200 → 1400 · Specialist",
-    subtitle: "Unlock binary search on answer, bitwise tricks, and clean recursive thinking.",
-    topicIds: ["binary-search", "bitmasks-xor", "recursion-backtracking"],
+    ratingBand: "1200 → 1450",
+    minRating: 1200,
+    maxRating: 1450,
+    rankLabel: "SPECIALIST",
+    subtitle:
+      "Unlock binary search on answer, constructive invariants, bitmasks, recursion, and combinatorics.",
+    topicIds: [
+      "binary-search",
+      "constructive-algorithms",
+      "bitmasks-xor",
+      "recursion-backtracking",
+      "combinatorics-probability",
+    ],
   },
   {
     id: 4,
     badge: "STAGE 4",
-    title: "Graphs, Trees & Dynamic Programming",
-    ratingBand: "1400 → 1600 · Expert",
-    subtitle: "The core algorithmic pillars behind Div. 2 C/D and ICPC regionals.",
-    topicIds: ["graphs-bfs-dfs", "shortest-paths", "trees-dfs", "dynamic-programming"],
+    title: "Graphs, Trees, DP & Games",
+    ratingBand: "1450 → 1650",
+    minRating: 1450,
+    maxRating: 1650,
+    rankLabel: "EXPERT",
+    subtitle:
+      "The algorithmic pillars behind Div. 2 C/D: traversals, shortest paths, trees, DP, and game theory.",
+    topicIds: [
+      "graphs-bfs-dfs",
+      "shortest-paths",
+      "trees-dfs",
+      "dynamic-programming",
+      "game-theory",
+    ],
   },
   {
     id: 5,
     badge: "STAGE 5",
-    title: "Advanced Data Structures",
-    ratingBand: "1600 → 1900 · Candidate Master",
-    subtitle: "Handle dynamic connectivity and range queries under tight time limits.",
-    topicIds: ["dsu-segment-trees"],
+    title: "Range Queries & Advanced DP / Strings",
+    ratingBand: "1650 → 1900",
+    minRating: 1650,
+    maxRating: 1900,
+    rankLabel: "CANDIDATE MASTER",
+    subtitle:
+      "DSU/MST, Segment Trees & Fenwick Trees, Bitmask/Digit/Range DP, and KMP/Z/Hashing.",
+    topicIds: [
+      "dsu-mst",
+      "dsu-segment-trees",
+      "dp-advanced",
+      "string-algorithms",
+    ],
+  },
+  {
+    id: 6,
+    badge: "STAGE 6",
+    title: "Master-Tier Trees & Graph Theory",
+    ratingBand: "1900+",
+    minRating: 1900,
+    maxRating: 2400,
+    rankLabel: "MASTER+",
+    subtitle:
+      "Binary lifting, LCA, Euler tour queries, bridges/articulation points, SCC, and network flow.",
+    topicIds: ["lca-binary-lifting", "flows-advanced-graphs"],
   },
 ];
+
+export function parseTopicRatingRange(ratingRange: string): {
+  min: number;
+  max: number;
+} {
+  const nums = ratingRange.match(/\d+/g)?.map(Number) ?? [800];
+  if (nums.length === 1) return { min: nums[0], max: nums[0] + 150 };
+  return { min: nums[0], max: nums[1] };
+}
 
 export const CP_ROADMAP_TOPICS: RoadmapTopicNode[] = [
   {
@@ -842,6 +913,447 @@ export const CP_ROADMAP_TOPICS: RoadmapTopicNode[] = [
       { problemId: "339D", name: "Xenia and Bit Operations", rating: 1700 },
     ],
     coachPrompt:
-      "Teach me Disjoint Set Union (DSU) and basic Segment Trees for breaking into Expert/CM and give me 2 practice problems.",
+      "Teach me Segment Trees, Fenwick Trees (BIT), and Lazy Propagation for breaking into Candidate Master and give me 2 practice problems.",
+  },
+  {
+    id: "math-basics-implementation",
+    stageId: 1,
+    title: "Implementation, Simulation & Basic Math",
+    shortTitle: "Impl & Basic Math",
+    ratingRange: "800–1000",
+    estimatedTime: "3–4 days",
+    cfTagKey: "math",
+    summary:
+      "Turn problem statements cleanly into bug-free code. Master parity, divisibility, ceiling division, grid simulation, and edge-case handling.",
+    keyConcepts: [
+      "Ceiling division without floats: (a + b - 1) / b",
+      "Parity (odd/even) & modulo arithmetic basics",
+      "2D grid traversal with dx/dy direction arrays",
+      "Handling multiple test cases & boundary cases (n = 1, all equal)",
+    ],
+    videos: [
+      {
+        title: "Solving 800–1000 Rated Codeforces Problems — Thinking Process",
+        creator: "TLE Eliminators",
+        durationOrType: "YouTube · Guide",
+        url: "https://www.youtube.com/results?search_query=tle+eliminators+800+900+codeforces+problems",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Bronze: Simulation",
+        creator: "USACO Guide",
+        durationOrType: "Bronze Guide",
+        url: "https://usaco.guide/bronze/simulation",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1903A", name: "Halloumi Boxes", rating: 800 },
+      { problemId: "1901A", name: "Line Trip", rating: 800 },
+      { problemId: "1883B", name: "Chemistry", rating: 900 },
+    ],
+    coachPrompt:
+      "Help me get faster and more accurate on 800–1000 implementation and basic math problems. Give me 2 starter problems.",
+  },
+  {
+    id: "strings-hashing-basics",
+    stageId: 2,
+    title: "Strings, Palindromes & Character Counting",
+    shortTitle: "Strings & Patterns",
+    ratingRange: "900–1200",
+    estimatedTime: "3–4 days",
+    cfTagKey: "strings",
+    summary:
+      "Master frequency arrays of size 26, palindrome properties, lexicographical ordering, and subsequence vs substring tricks.",
+    keyConcepts: [
+      "26-letter frequency arrays & anagram checks",
+      "Palindrome invariants (at most one odd count)",
+      "Subsequence greedy matching in O(N)",
+      "Lexicographical comparison & string building in O(N)",
+    ],
+    videos: [
+      {
+        title: "Strings in Competitive Programming — Essential Tricks",
+        creator: "Luv / Striver",
+        durationOrType: "YouTube · Tutorial",
+        url: "https://www.youtube.com/results?search_query=strings+competitive+programming+codeforces+tricks",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "CP-Algorithms — Fundamentals of String Processing",
+        creator: "CP-Algorithms",
+        durationOrType: "Reference Guide",
+        url: "https://cp-algorithms.com/string/string-hashing.html",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1873C", name: "Target Practice", rating: 800 },
+      { problemId: "1850D", name: "Balanced Round", rating: 900 },
+      { problemId: "1914C", name: "Quests", rating: 1100 },
+    ],
+    coachPrompt:
+      "Give me 2 Codeforces string pattern problems around my rating with key observations to watch for.",
+  },
+  {
+    id: "constructive-algorithms",
+    stageId: 3,
+    title: "Constructive Algorithms & Invariants",
+    shortTitle: "Constructive",
+    ratingRange: "1100–1450",
+    estimatedTime: "5–6 days",
+    cfTagKey: "constructive algorithms",
+    summary:
+      "Div. 2 B/C favorites: build valid arrays, permutations, or matrices by spotting invariants, parity constraints, and small-case patterns.",
+    keyConcepts: [
+      "Necessary vs sufficient conditions (when is the answer -1 / NO?)",
+      "Invariants & monovariants under allowed operations",
+      "Constructing permutations by pairing extremes (1, n, 2, n-1)",
+      "Inductive construction from small n (n = 2, 3, 4)",
+    ],
+    videos: [
+      {
+        title: "How to Master Constructive Algorithms on Codeforces",
+        creator: "Colin Galen / Errichto",
+        durationOrType: "YouTube · Strategy",
+        url: "https://www.youtube.com/results?search_query=constructive+algorithms+codeforces+tutorial",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Ad Hoc & Constructive Problems",
+        creator: "USACO Guide",
+        durationOrType: "Bronze / Silver Guide",
+        url: "https://usaco.guide/bronze/ad-hoc",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1913B", name: "Swap and Delete", rating: 1000 },
+      { problemId: "1931D", name: "Divisible Pairs", rating: 1300 },
+      { problemId: "1971E", name: "Find the Car", rating: 1500 },
+    ],
+    coachPrompt:
+      "Teach me how to approach Codeforces constructive algorithm problems systematically and give me 2 problems for my rating.",
+  },
+  {
+    id: "combinatorics-probability",
+    stageId: 3,
+    title: "Combinatorics, nCr & Modular Inverse",
+    shortTitle: "Combinatorics",
+    ratingRange: "1300–1550",
+    estimatedTime: "4–5 days",
+    cfTagKey: "combinatorics",
+    summary:
+      "Count ways modulo 10^9+7 or 998244353 using precomputed factorials, Fermat's Little Theorem, stars-and-bars, and inclusion-exclusion.",
+    keyConcepts: [
+      "Precomputing fact[] and invFact[] in O(N)",
+      "nCr mod p using binary exponentiation (a^(p-2) mod p)",
+      "Stars and Bars & Pigeonhole Principle",
+      "Basic Inclusion-Exclusion & Linearity of Expectation",
+    ],
+    videos: [
+      {
+        title: "Combinatorics & Modular Inverse for Competitive Programming",
+        creator: "Colin Galen / TLE Eliminators",
+        durationOrType: "YouTube · Tutorial",
+        url: "https://www.youtube.com/results?search_query=combinatorics+modular+inverse+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Gold: Combinatorics",
+        creator: "USACO Guide",
+        durationOrType: "Gold Guide",
+        url: "https://usaco.guide/gold/combo",
+        kind: "doc",
+      },
+      {
+        title: "CP-Algorithms — Binomial Coefficients",
+        creator: "CP-Algorithms",
+        durationOrType: "Reference Guide",
+        url: "https://cp-algorithms.com/combinatorics/binomial-coefficients.html",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1846C", name: "Rudolf and the Another Competition", rating: 1200 },
+      { problemId: "1931E", name: "Anna and the Valentine's Day Gift", rating: 1400 },
+      { problemId: "1929C", name: "Sasha and the Casino", rating: 1400 },
+    ],
+    coachPrompt:
+      "Explain combinatorics & modular nCr for Codeforces and give me 2 practice problems around my rating.",
+  },
+  {
+    id: "game-theory",
+    stageId: 4,
+    title: "Game Theory, Winning States & Nim",
+    shortTitle: "Game Theory",
+    ratingRange: "1400–1700",
+    estimatedTime: "3–4 days",
+    cfTagKey: "games",
+    summary:
+      "Classify winning vs losing positions, prove strategy stealing & symmetry arguments, and apply Nim-sum (XOR) and Grundy numbers.",
+    keyConcepts: [
+      "Winning (N) vs Losing (P) states via backward induction",
+      "Symmetry & Strategy-Stealing arguments",
+      "Nim Game & XOR-sum theorem (Sprague-Grundy)",
+      "Spotting game invariants for small N",
+    ],
+    videos: [
+      {
+        title: "Game Theory in Competitive Programming (Nim & Grundy)",
+        creator: "Errichto / TLE Eliminators",
+        durationOrType: "YouTube · Lecture",
+        url: "https://www.youtube.com/results?search_query=game+theory+nim+grundy+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "CP-Algorithms — Games on Arbitrary Graphs & Sprague-Grundy",
+        creator: "CP-Algorithms",
+        durationOrType: "Reference Guide",
+        url: "https://cp-algorithms.com/game_theory/sprague-grundy-nim.html",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1900A", name: "Cover in Water", rating: 800 },
+      { problemId: "1945D", name: "Seraphim the Owl", rating: 1300 },
+      { problemId: "1994C", name: "Hungry Games", rating: 1600 },
+    ],
+    coachPrompt:
+      "Teach me how to analyze Codeforces game theory problems (winning/losing states & Nim) and give me 2 problems.",
+  },
+  {
+    id: "dsu-mst",
+    stageId: 5,
+    title: "DSU, Connected Components & MST",
+    shortTitle: "DSU & MST",
+    ratingRange: "1500–1800",
+    estimatedTime: "4–5 days",
+    cfTagKey: "dsu",
+    summary:
+      "Track dynamic connectivity in near O(1) amortized time, build Minimum Spanning Trees with Kruskal's, and process offline edge deletions in reverse.",
+    keyConcepts: [
+      "Path Compression + Union by Size/Rank",
+      "Kruskal's MST & Bottleneck Spanning Trees",
+      "Processing edge deletions offline by reversing queries",
+      "Bipartite DSU (maintaining parity to root)",
+    ],
+    videos: [
+      {
+        title: "Disjoint Set Union (DSU) & Kruskal's MST — Complete Guide",
+        creator: "Striver / Codeforces EDU",
+        durationOrType: "YouTube · Tutorial",
+        url: "https://www.youtube.com/results?search_query=disjoint+set+union+dsu+kruskal+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Gold: Disjoint Set Union",
+        creator: "USACO Guide",
+        durationOrType: "Gold Guide",
+        url: "https://usaco.guide/gold/dsu",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1167C", name: "News Distribution", rating: 1400 },
+      { problemId: "1559D1", name: "Mocha and Diana (Easy Version)", rating: 1400 },
+      { problemId: "1624G", name: "MinOr Tree", rating: 1900 },
+    ],
+    coachPrompt:
+      "Teach me Disjoint Set Union (DSU) and offline reverse-query tricks with 2 Codeforces problems.",
+  },
+  {
+    id: "dp-advanced",
+    stageId: 5,
+    title: "Bitmask DP, Digit DP & Range DP",
+    shortTitle: "Advanced DP",
+    ratingRange: "1650–1950",
+    estimatedTime: "6–8 days",
+    cfTagKey: "dp",
+    summary:
+      "Go beyond 1D/2D DP: solve subset problems for N ≤ 20 with Bitmask DP, count numbers in [L, R] with Digit DP, and merge intervals with Range DP.",
+    keyConcepts: [
+      "Bitmask DP: dp[mask][last] & iterating over submasks in O(3^N)",
+      "Digit DP: dp[pos][tight][state] for [L, R] counting",
+      "Range / Interval DP: dp[l][r] merging subarrays",
+      "SOS DP & Space Optimization tricks",
+    ],
+    videos: [
+      {
+        title: "Bitmask DP & Digit DP for Competitive Programming",
+        creator: "Kartik Arora / Colin Galen",
+        durationOrType: "YouTube · Playlist",
+        url: "https://www.youtube.com/results?search_query=bitmask+dp+digit+dp+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Gold: Bitmask DP & Range DP",
+        creator: "USACO Guide",
+        durationOrType: "Gold Guide",
+        url: "https://usaco.guide/gold/dp-bitmasks",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1986F", name: "Non-academic Problem", rating: 1900 },
+      { problemId: "1974E", name: "Money Buys Happiness", rating: 1800 },
+      { problemId: "165E", name: "Compatible Numbers", rating: 2200 },
+    ],
+    coachPrompt:
+      "Help me level up to Bitmask DP, Digit DP, and Range DP with 2 Codeforces problems.",
+  },
+  {
+    id: "string-algorithms",
+    stageId: 5,
+    title: "KMP, Z-Function, Rolling Hash & Trie",
+    shortTitle: "String Algos",
+    ratingRange: "1600–1950",
+    estimatedTime: "5–6 days",
+    cfTagKey: "strings",
+    summary:
+      "Solve linear-time pattern matching, prefix-suffix borders, fast substring equality, and bitwise XOR maximization with Tries.",
+    keyConcepts: [
+      "Double Polynomial Rolling Hash (anti-hack bases)",
+      "KMP prefix function (pi[]) & Z-function (z[])",
+      "Binary Trie for maximum XOR pair / subarray queries",
+      "Manacher's algorithm for linear-time palindromes",
+    ],
+    videos: [
+      {
+        title: "KMP, Z-Algorithm & Rolling Hash Explained",
+        creator: "William Lin / Striver",
+        durationOrType: "YouTube · Tutorial",
+        url: "https://www.youtube.com/results?search_query=kmp+z+algorithm+rolling+hash+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Gold: String Hashing",
+        creator: "USACO Guide",
+        durationOrType: "Gold Guide",
+        url: "https://usaco.guide/gold/hashing",
+        kind: "doc",
+      },
+      {
+        title: "CP-Algorithms — Prefix Function (KMP) & Z-Function",
+        creator: "CP-Algorithms",
+        durationOrType: "Reference Guide",
+        url: "https://cp-algorithms.com/string/prefix-function.html",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "126B", name: "Password", rating: 1700 },
+      { problemId: "706D", name: "Vasiliy's Multiset", rating: 1800 },
+      { problemId: "1968G1", name: "Division + LCP (easy version)", rating: 1900 },
+    ],
+    coachPrompt:
+      "Teach me Rolling Hash, KMP/Z-function, and Binary Trie with 2 Codeforces problems.",
+  },
+  {
+    id: "lca-binary-lifting",
+    stageId: 6,
+    title: "Binary Lifting, LCA & Euler Tour Queries",
+    shortTitle: "LCA & Euler Tour",
+    ratingRange: "1750–2100",
+    estimatedTime: "5–6 days",
+    cfTagKey: "trees",
+    summary:
+      "Answer k-th ancestor and Lowest Common Ancestor queries in O(log N), and flatten trees with Euler Tour to run Segment Tree / BIT queries on subtrees.",
+    keyConcepts: [
+      "Binary Lifting table up[u][j] in O(N log N)",
+      "Lowest Common Ancestor (LCA) & Tree Distances",
+      "Euler Tour (tin[u], tout[u]) subtree flattening",
+      "Tree Difference Arrays (path updates via LCA)",
+    ],
+    videos: [
+      {
+        title: "Binary Lifting, LCA & Euler Tour on Trees",
+        creator: "Errichto / SecondThread",
+        durationOrType: "YouTube · Lecture",
+        url: "https://www.youtube.com/results?search_query=binary+lifting+lca+euler+tour+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "USACO Guide — Gold: Euler Tour Technique",
+        creator: "USACO Guide",
+        durationOrType: "Gold Guide",
+        url: "https://usaco.guide/gold/tree-euler",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "1304E", name: "1-Trees and Queries", rating: 2000 },
+      { problemId: "191C", name: "Fools and Roads", rating: 1900 },
+      { problemId: "383C", name: "Propagating Tree", rating: 2000 },
+    ],
+    coachPrompt:
+      "Explain Binary Lifting, LCA, and Euler Tour subtree queries with 2 practice problems.",
+  },
+  {
+    id: "flows-advanced-graphs",
+    stageId: 6,
+    title: "Bridges, SCC (Tarjan/Kosaraju) & Network Flow",
+    shortTitle: "SCC & Flows",
+    ratingRange: "1850–2200",
+    estimatedTime: "7–9 days",
+    cfTagKey: "graphs",
+    summary:
+      "Decompose directed graphs into Strongly Connected Components (Condensation DAG), find bridges/articulation points, and model matching/cut problems with Dinic's Max Flow.",
+    keyConcepts: [
+      "Tarjan's / Kosaraju's SCC & Condensation DAG",
+      "Low-link values for Bridges & Articulation Points",
+      "2-SAT reduction using implication graphs & SCC",
+      "Bipartite Matching & Dinic's Max Flow / Min Cut",
+    ],
+    videos: [
+      {
+        title: "Bridges, Articulation Points, SCC & Max Flow (Dinic)",
+        creator: "Striver / WilliamFiset",
+        durationOrType: "YouTube · Playlist",
+        url: "https://www.youtube.com/results?search_query=tarjan+scc+bridges+dinic+max+flow+competitive+programming",
+        kind: "video",
+      },
+    ],
+    docs: [
+      {
+        title: "CP-Algorithms — Finding Bridges & Strongly Connected Components",
+        creator: "CP-Algorithms",
+        durationOrType: "Reference Guide",
+        url: "https://cp-algorithms.com/graph/strongly-connected-components.html",
+        kind: "doc",
+      },
+      {
+        title: "USACO Guide — Platinum: Max Flow",
+        creator: "USACO Guide",
+        durationOrType: "Platinum Guide",
+        url: "https://usaco.guide/adv/max-flow",
+        kind: "doc",
+      },
+    ],
+    starterProblems: [
+      { problemId: "427C", name: "Checkposts", rating: 1700 },
+      { problemId: "1986F", name: "Non-academic Problem", rating: 1900 },
+      { problemId: "498C", name: "Array and Operations", rating: 2100 },
+    ],
+    coachPrompt:
+      "Teach me Tarjan's Bridges/SCC and when to model a Codeforces problem as Max Flow, with 2 problems.",
   },
 ];

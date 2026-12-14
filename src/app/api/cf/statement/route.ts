@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getCFProblemset } from "@/lib/cf/engine";
+import {
+  getAuthenticatedUserHandle,
+  isRequestAdminAuthorized,
+} from "@/lib/supabase/server";
+import {
+  getStoredStatement,
+  parsePastedCFStatement,
+  ProblemStatementPayload,
+  saveStoredStatement,
+} from "@/lib/cf/statements";
 
-export interface ProblemStatementPayload {
-  problemId: string;
-  name: string;
-  timeLimit: string;
-  memoryLimit: string;
-  statement: string[];
-  inputSpec: string;
-  outputSpec: string;
-  samples: { input: string; output: string; note?: string }[];
-  source: "curated" | "ai-summary";
-}
+export type { ProblemStatementPayload };
 
 // Instant 0ms curated statements for classic beginner & roadmap problems
 const CURATED_STATEMENTS: Record<string, Omit<ProblemStatementPayload, "source">> = {
@@ -243,11 +243,10 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // 2. Cached AI-formatted statement
-  const cache = getStatementCache();
-  const cached = cache.get(problemId);
-  if (cached) {
-    return NextResponse.json(cached);
+  // 2. Shared Supabase cf_statements + in-memory cache (dataset or previously pasted)
+  const stored = await getStoredStatement(problemId);
+  if (stored) {
+    return NextResponse.json(stored);
   }
 
   // 3. Look up real CF metadata (name, rating, tags)
@@ -269,14 +268,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.5-flash-lite",
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 900,
-        responseMimeType: "application/json",
-      },
-    });
+    const candidateModels = [
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash",
+    ];
 
     const prompt = `Provide a clear, accurate problem statement summary for Codeforces problem ${problemId} ("${resolvedName}"${rating ? `, rating ${rating}` : ""}${tags.length ? `, tags: ${tags.join(", ")}` : ""}).
 If you are NOT confident about the exact statement of this specific recent Codeforces problem, return {"unknown": true}.
@@ -292,31 +289,136 @@ Otherwise return ONLY valid JSON:
   ]
 }`;
 
-    const result = await model.generateContent(prompt);
-    const text = result.response.text()?.trim() || "";
-    const parsed = tryParseJson(text) as
-      | (Partial<ProblemStatementPayload> & { unknown?: boolean })
-      | null;
+    for (const modelName of candidateModels) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 900,
+            responseMimeType: "application/json",
+          },
+        });
+        const result = await model.generateContent(prompt);
+        const text = result.response.text()?.trim() || "";
+        const parsed = tryParseJson(text) as
+          | (Partial<ProblemStatementPayload> & { unknown?: boolean })
+          | null;
 
-    if (!parsed || parsed.unknown || !Array.isArray(parsed.statement) || parsed.statement.length === 0) {
-      return NextResponse.json({ unavailable: true, problemId, name: resolvedName });
+        if (parsed?.unknown) {
+          return NextResponse.json({
+            unavailable: true,
+            problemId,
+            name: resolvedName,
+          });
+        }
+
+        if (
+          parsed &&
+          Array.isArray(parsed.statement) &&
+          parsed.statement.length > 0
+        ) {
+          const payload: ProblemStatementPayload = {
+            problemId,
+            name: resolvedName,
+            timeLimit: parsed.timeLimit || "2 seconds",
+            memoryLimit: parsed.memoryLimit || "256 megabytes",
+            statement: parsed.statement.map(String),
+            inputSpec: parsed.inputSpec || "",
+            outputSpec: parsed.outputSpec || "",
+            samples: Array.isArray(parsed.samples)
+              ? parsed.samples.slice(0, 3)
+              : [],
+            source: "ai-summary",
+          };
+
+          await saveStoredStatement(payload);
+          return NextResponse.json(payload);
+        }
+      } catch {
+        // Try next candidate model
+      }
     }
 
-    const payload: ProblemStatementPayload = {
-      problemId,
-      name: resolvedName,
-      timeLimit: parsed.timeLimit || "2 seconds",
-      memoryLimit: parsed.memoryLimit || "256 megabytes",
-      statement: parsed.statement.map(String),
-      inputSpec: parsed.inputSpec || "",
-      outputSpec: parsed.outputSpec || "",
-      samples: Array.isArray(parsed.samples) ? parsed.samples.slice(0, 3) : [],
-      source: "ai-summary",
-    };
-
-    cache.set(problemId, payload);
-    return NextResponse.json(payload);
+    return NextResponse.json({ unavailable: true, problemId, name: resolvedName });
   } catch {
     return NextResponse.json({ unavailable: true, problemId, name: resolvedName });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    // Require signed user session or admin to prevent anonymous poisoning of shared statements
+    const sessionHandle = getAuthenticatedUserHandle(req);
+    const isAdmin = isRequestAdminAuthorized(req);
+    if (!sessionHandle && !isAdmin) {
+      return NextResponse.json(
+        { error: "Please sign in with your Codeforces handle first." },
+        { status: 401 }
+      );
+    }
+
+    const body = (await req.json()) as {
+      problemId?: string;
+      name?: string;
+      rawText?: string;
+    };
+    const problemId = (body.problemId || "").trim().toUpperCase();
+    const rawText = (body.rawText || "").trim();
+
+    if (!problemId || !/^\d{1,5}[A-Z]\d?$/.test(problemId)) {
+      return NextResponse.json(
+        { error: "Invalid Codeforces problem ID." },
+        { status: 400 }
+      );
+    }
+
+    if (rawText.length < 20 || rawText.length > 25000) {
+      return NextResponse.json(
+        {
+          error:
+            "Please paste the Codeforces problem text (20 to 25,000 characters).",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Protect existing curated/dataset statements from being overwritten by non-admins
+    if (!isAdmin) {
+      if (CURATED_STATEMENTS[problemId]) {
+        return NextResponse.json({
+          ...CURATED_STATEMENTS[problemId],
+          source: "curated",
+          persistedToDb: false,
+        });
+      }
+      const existing = await getStoredStatement(problemId);
+      if (existing && (existing.source === "dataset" || existing.source === "curated")) {
+        return NextResponse.json({
+          ...existing,
+          persistedToDb: false,
+        });
+      }
+    }
+
+    const parsed = parsePastedCFStatement(
+      problemId,
+      (body.name || "").trim() || `Codeforces ${problemId}`,
+      rawText
+    );
+    const { persistedToDb } = await saveStoredStatement(parsed);
+
+    return NextResponse.json({
+      ...parsed,
+      persistedToDb,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error ? err.message : "Could not parse statement.",
+      },
+      { status: 500 }
+    );
   }
 }

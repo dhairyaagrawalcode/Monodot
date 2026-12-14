@@ -1,7 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncCFProfileAndAnalytics } from "@/lib/cf/engine";
-import { getSupabaseAdmin } from "@/lib/supabase/server";
+import {
+  getAuthenticatedUserHandle,
+  getSupabaseAdmin,
+  isRequestAdminAuthorized,
+} from "@/lib/supabase/server";
 import { logPlatformEvent } from "@/lib/supabase/telemetry";
+
+function stripPrivateProfileFields(prof: Record<string, unknown>) {
+  const safe = { ...prof };
+  delete safe.googleEmail;
+  delete safe.fullName;
+  delete safe.age;
+  delete safe.college;
+  delete safe.background;
+  delete safe.monodotMeta;
+  return safe;
+}
 
 const CF_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes per handle
 
@@ -24,20 +39,14 @@ export async function GET(req: NextRequest) {
 
     const cleanHandle = handle.trim();
     const handleKey = cleanHandle.toLowerCase();
+    const isOwnerOrAdmin =
+      isRequestAdminAuthorized(req) ||
+      getAuthenticatedUserHandle(req) === handleKey;
     const supabase = getSupabaseAdmin();
 
     // 1. Check Supabase cf_sync_cache first (prevents hammering CF API at 5k+ users)
-    let existingMeta:
-      | {
-          joinedAt?: string;
-          baselineRating?: number;
-          baselineSolvedCount?: number;
-          college?: string;
-          background?: string;
-          onboardingCompleted?: boolean;
-          onboardedAt?: string;
-        }
-      | undefined;
+    let existingProfileSnapshot: Record<string, unknown> | undefined;
+    let existingMeta: Record<string, unknown> | undefined;
 
     if (supabase) {
       try {
@@ -48,16 +57,17 @@ export async function GET(req: NextRequest) {
           .maybeSingle();
 
         const cachedProfile = cached?.profile_json as
-          | {
+          | (Record<string, unknown> & {
               rating?: number;
               googleEmail?: string;
-              monodotMeta?: typeof existingMeta;
-            }
+              monodotMeta?: Record<string, unknown>;
+            })
           | undefined;
         const cachedAnalytics = cached?.analytics_json as
           | { totalSolvedCount?: number }
           | undefined;
 
+        existingProfileSnapshot = cachedProfile;
         if (cachedProfile?.monodotMeta) {
           existingMeta = cachedProfile.monodotMeta;
         } else if (cached?.synced_at) {
@@ -81,7 +91,11 @@ export async function GET(req: NextRequest) {
               },
             });
             return NextResponse.json({
-              profile: cached.profile_json,
+              profile: isOwnerOrAdmin
+                ? cached.profile_json
+                : stripPrivateProfileFields(
+                    cached.profile_json as Record<string, unknown>
+                  ),
               analytics: cached.analytics_json,
               cacheHit: true,
             });
@@ -100,13 +114,25 @@ export async function GET(req: NextRequest) {
       googleEmail
     );
 
-    // 3. Upsert fresh snapshot into Supabase cf_sync_cache while preserving Day-0 baseline metadata
+    // 3. Upsert fresh snapshot into Supabase cf_sync_cache while preserving profile & admin metadata
     const nowIso = new Date().toISOString();
+    const prevProf = existingProfileSnapshot ?? {};
     const profileWithMeta = {
       ...synced.profile,
-      college: existingMeta?.college ?? synced.profile.college,
+      fullName: (prevProf.fullName as string) || synced.profile.fullName || "",
+      ...(typeof prevProf.age === "number" ? { age: prevProf.age } : {}),
+      googleEmail:
+        synced.profile.googleEmail || (prevProf.googleEmail as string) || "",
+      background:
+        (prevProf.background as string) || synced.profile.background || "",
+      college:
+        (existingMeta?.college as string) ||
+        (prevProf.college as string) ||
+        synced.profile.college ||
+        "",
       monodotMeta: {
-        joinedAt: existingMeta?.joinedAt ?? nowIso,
+        ...(existingMeta ?? {}),
+        joinedAt: (existingMeta?.joinedAt as string) ?? nowIso,
         baselineRating:
           typeof existingMeta?.baselineRating === "number"
             ? existingMeta.baselineRating
@@ -115,9 +141,9 @@ export async function GET(req: NextRequest) {
           typeof existingMeta?.baselineSolvedCount === "number"
             ? existingMeta.baselineSolvedCount
             : synced.analytics.totalSolvedCount,
-        college: existingMeta?.college ?? "",
-        background: existingMeta?.background ?? "",
-        onboardingCompleted: existingMeta?.onboardingCompleted ?? false,
+        college: (existingMeta?.college as string) ?? "",
+        background: (existingMeta?.background as string) ?? "",
+        onboardingCompleted: Boolean(existingMeta?.onboardingCompleted),
         onboardedAt: existingMeta?.onboardedAt,
       },
     };
@@ -149,7 +175,13 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ ...synced, cacheHit: false });
+    return NextResponse.json({
+      profile: isOwnerOrAdmin
+        ? profileWithMeta
+        : stripPrivateProfileFields(profileWithMeta as Record<string, unknown>),
+      analytics: synced.analytics,
+      cacheHit: false,
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to sync Codeforces data.";

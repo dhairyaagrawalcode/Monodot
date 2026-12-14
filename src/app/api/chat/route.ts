@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { findRecommendedCFProblems } from "@/lib/cf/engine";
+import { getStoredStatement } from "@/lib/cf/statements";
+import { enforceAiAccessAndQuota } from "@/lib/ai/guard";
 import {
   classifyPromptTopic,
   recordPromptTrend,
@@ -9,6 +11,7 @@ import { logPlatformEvent } from "@/lib/supabase/telemetry";
 import {
   CFAnalyticsData,
   CFProfile,
+  ChatCodeBlock,
   ContestProblemSlot,
   RecommendedProblem,
   StudyResource,
@@ -164,20 +167,103 @@ function buildDynamicFallbackResources(
   return resources;
 }
 
+function extractProblemIdFromPrompt(prompt: string): string | null {
+  const urlMatch = prompt.match(/codeforces\.com\/(?:contest|problemset\/problem)\/(\d{1,5})\/(?:problem\/)?([a-zA-Z]\d?)/i);
+  if (urlMatch) return `${urlMatch[1]}${urlMatch[2].toUpperCase()}`;
+  const idMatch = prompt.match(/\b(\d{1,5}[a-zA-Z]\d?)\b/);
+  if (idMatch) {
+    // Avoid matching ratings like 1200E? Ratings are pure numbers; 1985E or 4A has a letter suffix.
+    // Avoid matching things like "200ms" or "64mb" or "10s" or "1d" / "2d" / "3d"
+    const raw = idMatch[1].toUpperCase();
+    if (!/^\d+(MS|MB|KB|GB|S|D|H|X|K)$/.test(raw)) {
+      return raw;
+    }
+  }
+  return null;
+}
+
+function extractRequestedLanguage(
+  prompt: string,
+  fallback: string
+): string {
+  const lower = prompt.toLowerCase();
+  if (/\b(c\+\+|cpp|c\+\+20|c\+\+17)\b/.test(lower)) return "C++20";
+  if (/\b(python|py|python3)\b/.test(lower)) return "Python 3";
+  if (/\bjava\b/.test(lower)) return "Java";
+  if (/\brust\b/.test(lower)) return "Rust";
+  return fallback || "C++20";
+}
+
+function extractRequestedCount(prompt: string): number | null {
+  const lower = prompt.toLowerCase();
+
+  // Explicit digit before up to 3 modifier words + problem noun
+  // e.g. "1 ques", "1 easy dp question", "give me 2 problems", "only 1 q"
+  const digitNoun = lower.match(
+    /\b([1-9])\s+(?:[a-z0-9+.-]+\s+){0,3}(?:ques(?:tion)?s?|probs?|problems?|qs?)\b/
+  );
+  if (digitNoun) return Number(digitNoun[1]);
+
+  // "just 1", "only 2", "give me 1", "1 more"
+  const shortDigit = lower.match(
+    /\b(?:just|only|give\s+me|send\s+me|need|want|pick|another)\s+([1-9])\b/
+  );
+  if (shortDigit) return Number(shortDigit[1]);
+
+  const moreDigit = lower.match(/\b([1-9])\s+more\b/);
+  if (moreDigit) return Number(moreDigit[1]);
+
+  // Word numbers before problem noun: "one question", "two dp problems", "a problem", "an easier problem", "another problem"
+  const wordMap: Record<string, number> = {
+    a: 1,
+    an: 1,
+    another: 1,
+    single: 1,
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+  };
+  const wordNoun = lower.match(
+    /\b(a|an|another|single|one|two|three|four|five|six)\s+(?:[a-z0-9+.-]+\s+){0,3}(?:ques(?:tion)?|prob|problem|q)s?\b/
+  );
+  if (wordNoun && wordMap[wordNoun[1]]) {
+    return wordMap[wordNoun[1]];
+  }
+
+  return null;
+}
+
 function detectIntent(
   prompt: string,
   profile: CFProfile,
   analytics: CFAnalyticsData,
-  settings: UserSettings
+  settings: UserSettings,
+  maxProblemsPerReply: number,
+  recentHistory: { role: "user" | "assistant"; content: string }[] = []
 ) {
   const lower = prompt.toLowerCase();
+  const maxCap = Math.max(1, Math.min(10, maxProblemsPerReply || 3));
+  const explicitCount = extractRequestedCount(prompt);
+  const clampCount = (n: number) => Math.max(0, Math.min(maxCap, n));
 
-  const countMatch = lower.match(
-    /\b([1-6])\s*(?:normal|chill|easy|hard|stretch|practice|quick|streak)?\s*(?:ques|questions|problems|probs)\b/
+  // Extract problem ID from current prompt, or inherit from recent conversation (e.g. "just solve it")
+  let targetProblemId = extractProblemIdFromPrompt(prompt);
+  if (!targetProblemId && recentHistory.length > 0) {
+    for (let i = recentHistory.length - 1; i >= 0; i--) {
+      const found = extractProblemIdFromPrompt(recentHistory[i].content);
+      if (found) {
+        targetProblemId = found;
+        break;
+      }
+    }
+  }
+  const requestedLanguage = extractRequestedLanguage(
+    prompt,
+    settings.preferredLanguage
   );
-  const count = countMatch
-    ? Number(countMatch[1])
-    : settings.dailyProblemGoal || 3;
 
   const tagMap: Record<string, string> = {
     dp: "dp",
@@ -220,13 +306,86 @@ function detectIntent(
     .map((t) => t.tag);
   const latestContest = analytics.contests[0];
 
-  // 1. Streak / Chill / Quick-Win / Low-Energy Mode (MUST run before generic fallback!)
+  const asksForResources =
+    /\b(doc|docs|video|videos|guide|guides|tutorial|tutorials|article|articles|resource|resources|youtube|blog|read|watch)\b/.test(
+      lower
+    );
+
+  const asksForPracticeProblems =
+    explicitCount !== null ||
+    /\b(practice|drill|problem\s*set|queue|problems|questions|ques|probs)\b/.test(
+      lower
+    ) ||
+    (!asksForResources && /\b(give\s+me|send\s+me|pick|recommend|suggest)\b/.test(lower));
+
+  // 0. Direct Code / Solution Request
+  // Matches: "give me the code for 1985E", "c++ solution for 4A", "solve 2247A", "just solve it", "answer for 1760A"
+  const asksForCode =
+    (/\b(code|solution|implement|implementation|template|snippet|program|soln)\b/.test(
+      lower
+    ) ||
+      /^\s*(?:just\s+)?solve\s+(?:it|this|\d{1,5}[a-z]\d?)\b/.test(lower) ||
+      /\b(?:just\s+solve\s+it|solve\s+it\s+for\s+me|full\s+solution|give\s+(?:me\s+)?(?:the\s+)?answer|answer\s+(?:for|of|to)\s+\d{1,5}[a-z]\d?)\b/.test(
+        lower
+      )) &&
+    !/\b(without|no)\s+(giving\s+away\s+)?(the\s+)?code\b/.test(lower);
+
+  if (asksForCode) {
+    return {
+      mode: "code_request" as const,
+      contextLabel: targetProblemId
+        ? `${targetProblemId} · ${requestedLanguage} Code`
+        : `${requestedLanguage} Code`,
+      minRating: baseRating,
+      maxRating: baseRating + 200,
+      tags: detectedTags,
+      avoidTags: [] as string[],
+      count: 0,
+      includeResources: asksForResources,
+      targetProblemId,
+      requestedLanguage,
+    };
+  }
+
+  // 0.5. Direct Explanation / Hint / Concept / Debug / Strategy Question (no forced problems or docs)
+  const asksForHintOrExplain =
+    /\b(hint|explain|what\s+is|what\s+are|how\s+does|how\s+do|how\s+to|why\s+does|why\s+is|why\s+am|difference\s+between|time\s+complexity|space\s+complexity|debug|tle|mle|wa|rte|overflow|proof|intuition|approach|editorial|idea\s+for)\b/.test(
+      lower
+    ) ||
+    (targetProblemId !== null && !/\bsimilar\b/.test(lower));
+
+  if (
+    asksForHintOrExplain &&
+    explicitCount === null &&
+    !/\b(practice\s+problems|starter\s+problems|give\s+me.*problems|recommend.*problems)\b/.test(
+      lower
+    )
+  ) {
+    return {
+      mode: "explain_or_hint" as const,
+      contextLabel: targetProblemId
+        ? `Hint & Idea · ${targetProblemId}`
+        : detectedTags.length > 0
+          ? `${detectedTags[0].toUpperCase()} Explanation`
+          : "Coach Answer",
+      minRating: baseRating,
+      maxRating: baseRating + 200,
+      tags: detectedTags,
+      avoidTags: [] as string[],
+      count: 0,
+      includeResources: asksForResources,
+      targetProblemId,
+      requestedLanguage,
+    };
+  }
+
+  // 1. Streak / Chill / Quick-Win / Low-Energy Mode
   if (
     /streak|keep.*going|continue.*streak|quick|not feeling|chill|easy|normal|tired|low energy|confidence|light|relax|warm ?up/.test(
       lower
     )
   ) {
-    const chillMax = Math.max(900, Math.min(baseRating, baseRating + 0));
+    const chillMax = Math.max(900, baseRating);
     const chillMin = Math.max(800, baseRating - 200);
     return {
       mode: "chill" as const,
@@ -245,10 +404,10 @@ function detectIntent(
           : profile.rating < 1300
             ? ["dp", "bitmasks", "trees", "graphs", "data structures"]
             : [],
-      count: countMatch ? Number(countMatch[1]) : 2,
-      includeResources: /doc|video|learn|study|topic|guide|help|explain/.test(
-        lower
-      ),
+      count: clampCount(explicitCount ?? Math.min(2, maxCap)),
+      includeResources: asksForResources,
+      targetProblemId,
+      requestedLanguage,
     };
   }
 
@@ -281,13 +440,18 @@ function detectIntent(
       minRating: Math.max(800, baseRating - 100),
       maxRating: Math.min(
         2400,
-        Math.max(baseRating + 200, Math.min(settings.targetRating, baseRating + 300))
+        Math.max(
+          baseRating + 200,
+          Math.min(settings.targetRating, baseRating + 300)
+        )
       ),
       tags:
         chosenTags.length > 0 ? chosenTags : ["greedy", "math", "implementation"],
       avoidTags: [] as string[],
-      count: countMatch ? Number(countMatch[1]) : 3,
-      includeResources: true,
+      count: clampCount(explicitCount ?? Math.min(settings.dailyProblemGoal || 3, maxCap)),
+      includeResources: asksForResources || explicitCount === null,
+      targetProblemId,
+      requestedLanguage,
     };
   }
 
@@ -299,7 +463,10 @@ function detectIntent(
       minRating: Math.max(900, baseRating + 100),
       maxRating: Math.min(
         2600,
-        Math.max(baseRating + 200, Math.min(settings.targetRating, baseRating + 400))
+        Math.max(
+          baseRating + 200,
+          Math.min(settings.targetRating, baseRating + 400)
+        )
       ),
       tags:
         detectedTags.length > 0
@@ -308,27 +475,48 @@ function detectIntent(
             ? weakTags.slice(0, 2)
             : ["dp", "greedy", "binary search"],
       avoidTags: [] as string[],
-      count: countMatch ? Number(countMatch[1]) : 2,
-      includeResources: true,
+      count: clampCount(explicitCount ?? Math.min(2, maxCap)),
+      includeResources: asksForResources,
+      targetProblemId,
+      requestedLanguage,
     };
   }
 
-  // 4. Topic Help / Targeted Drill Mode
-  const topicMin =
-    /hard|struggl|confus|don'?t understand|weak|basic|beginner|help/.test(lower)
-      ? Math.max(800, baseRating - 100)
-      : Math.max(800, baseRating - 100);
+  // 4. General Conversational / Question-only Fallback (if user didn't ask for problems or resources)
+  if (!asksForPracticeProblems && !asksForResources && detectedTags.length === 0) {
+    return {
+      mode: "explain_or_hint" as const,
+      contextLabel: "Monodot Coach",
+      minRating: baseRating,
+      maxRating: baseRating + 200,
+      tags: [] as string[],
+      avoidTags: [] as string[],
+      count: 0,
+      includeResources: false,
+      targetProblemId,
+      requestedLanguage,
+    };
+  }
+
+  // 5. Topic Help / Targeted Drill Mode
+  const topicMin = Math.max(800, baseRating - 100);
   const topicMax =
     /hard|struggl|confus|don'?t understand|weak|basic|beginner|help/.test(lower)
       ? Math.max(1000, baseRating + 100)
       : Math.max(1100, baseRating + 200);
 
+  // If user asked purely for a video/guide without asking for problems, don't force problems!
+  const defaultCount =
+    asksForResources && !asksForPracticeProblems
+      ? 0
+      : clampCount(explicitCount ?? Math.min(settings.dailyProblemGoal || 3, maxCap));
+
   return {
     mode: "targeted" as const,
     contextLabel:
       detectedTags.length > 0
-        ? `${detectedTags[0].toUpperCase()} Personalized Coach`
-        : "Personalized Practice Set",
+        ? `${detectedTags[0].toUpperCase()} Coach`
+        : "Personalized Practice",
     minRating: topicMin,
     maxRating: topicMax,
     tags:
@@ -338,14 +526,26 @@ function detectIntent(
           ? weakTags.slice(0, 2)
           : ["greedy", "math"],
     avoidTags: [] as string[],
-    count,
-    includeResources: true,
+    count: defaultCount,
+    // Only include study resources when explicitly asked OR when user asks for general topic help without specifying an exact problem count
+    includeResources:
+      asksForResources ||
+      (explicitCount === null &&
+        /learn|study|struggl|confus|weak|beginner|help|roadmap/.test(lower)),
+    targetProblemId,
+    requestedLanguage,
   };
 }
 
 interface StructuredCoachOutput {
   coachMessage?: string;
   guidingQuestion?: string;
+  codeBlock?: {
+    title?: string;
+    language?: string;
+    code?: string;
+    complexity?: string;
+  };
   dynamicResources?: {
     title?: string;
     source?: string;
@@ -401,6 +601,7 @@ export async function POST(req: NextRequest) {
       settings,
       excludeProblemIds = [],
       recentHistory = [],
+      maxProblemsPerReply = 3,
     } = body as {
       prompt: string;
       profile: CFProfile;
@@ -408,6 +609,7 @@ export async function POST(req: NextRequest) {
       settings: UserSettings;
       excludeProblemIds?: string[];
       recentHistory?: { role: "user" | "assistant"; content: string }[];
+      maxProblemsPerReply?: number;
     };
 
     if (!rawPrompt || !rawPrompt.trim()) {
@@ -442,7 +644,21 @@ export async function POST(req: NextRequest) {
       activityByDay: {},
     };
 
-    if (OFF_TOPIC_PATTERNS.some((rx) => rx.test(prompt))) {
+    // Server-side enforcement: maintenanceMode, suspension, per-user AI disable, and daily quota
+    const guard = await enforceAiAccessAndQuota(
+      req,
+      profile?.handle || "",
+      settings?.timezone || "Asia/Kolkata"
+    );
+    if (!guard.allowed) {
+      return NextResponse.json(
+        { error: guard.error || "Access restricted." },
+        { status: guard.status || 403 }
+      );
+    }
+
+    const strictGuardrail = guard.adminConfig.strictCfOnlyGuardrail !== false;
+    if (strictGuardrail && OFF_TOPIC_PATTERNS.some((rx) => rx.test(prompt))) {
       return NextResponse.json({
         contextLabel: "CF-Only Scope Guardrail",
         message:
@@ -452,7 +668,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const intent = detectIntent(prompt, profile, analytics, settings);
+    const effectiveMaxProblems =
+      typeof guard.adminConfig.maxProblemsPerReply === "number"
+        ? guard.adminConfig.maxProblemsPerReply
+        : maxProblemsPerReply;
+
+    const intent = detectIntent(
+      prompt,
+      profile,
+      analytics,
+      settings,
+      effectiveMaxProblems,
+      recentHistory
+    );
 
     // Record anonymized topic trend for dynamic prompt suggestions
     const trendTopic = classifyPromptTopic(prompt, intent.mode, intent.tags);
@@ -500,20 +728,25 @@ export async function POST(req: NextRequest) {
     const todayIso = new Date().toISOString().slice(0, 10);
     const userSeed = `${profile.handle.toLowerCase()}:${profile.rating}:${settings.targetRating}:${todayIso}:${prompt.slice(0, 48).toLowerCase()}`;
 
-    const recommendedProblems = await findRecommendedCFProblems({
-      minRating: intent.minRating,
-      maxRating: intent.maxRating,
-      preferredTags: intent.tags,
-      avoidTags: intent.avoidTags,
-      excludeIds: excludeSet,
-      count: intent.count,
-      userSeed,
-      priorityProblems,
-    });
+    // Only fetch Codeforces practice problems when the user actually asked for problems (count > 0)
+    const recommendedProblems: RecommendedProblem[] =
+      intent.count > 0
+        ? await findRecommendedCFProblems({
+            minRating: intent.minRating,
+            maxRating: intent.maxRating,
+            preferredTags: intent.tags,
+            avoidTags: intent.avoidTags,
+            excludeIds: excludeSet,
+            count: intent.count,
+            userSeed,
+            priorityProblems,
+          })
+        : [];
 
     // Build sensible defaults in case Gemini is unavailable or JSON parsing fails
     let coachDiagnosis = "";
     let guidingQuestion: string | undefined;
+    let codeBlock: ChatCodeBlock | undefined;
     let resources: StudyResource[] = intent.includeResources
       ? buildDynamicFallbackResources(
           intent.tags,
@@ -523,28 +756,61 @@ export async function POST(req: NextRequest) {
         )
       : [];
 
-    if (intent.mode === "chill") {
-      coachDiagnosis = `Let's keep your streak alive without stress, **${profile.handle}**. I picked **${recommendedProblems.length} clean ${intent.minRating}–${intent.maxRating} problems** with straightforward ${settings.preferredLanguage} logic so you can get a quick win today.`;
+    if (intent.mode === "code_request") {
+      coachDiagnosis =
+        "AI Coach is temporarily busy generating code — please try again in a few seconds (or paste the problem statement if it's a very recent Codeforces problem).";
+    } else if (intent.mode === "explain_or_hint") {
+      coachDiagnosis =
+        "AI Coach is temporarily busy — please retry your question in a few seconds.";
+    } else if (intent.mode === "chill") {
+      coachDiagnosis = `Let's keep your streak alive without stress, **${profile.handle}**. I picked **${recommendedProblems.length} clean ${intent.minRating}–${intent.maxRating} ${recommendedProblems.length === 1 ? "problem" : "problems"}** with straightforward ${settings.preferredLanguage} logic so you can get a quick win today.`;
     } else if (intent.mode === "contest_review" && latestContest) {
       if (primaryMissedSlot) {
         const pid = `${primaryMissedSlot.contestId}${primaryMissedSlot.index}`;
-        coachDiagnosis = `Tough rounds happen — let's turn **${latestContest.contestName}** into rating gain. Your biggest opportunity was **${pid} (${primaryMissedSlot.name})**${primaryMissedSlot.wrongAttempts > 0 ? ` where you hit ${primaryMissedSlot.wrongAttempts} WA` : ""}. Before checking any editorial, let's break down what tripped you up on ${pid}, then reinforce with the problems below.`;
+        coachDiagnosis = `Tough rounds happen — let's turn **${latestContest.contestName}** into rating gain. Your biggest opportunity was **${pid} (${primaryMissedSlot.name})**${primaryMissedSlot.wrongAttempts > 0 ? ` where you hit ${primaryMissedSlot.wrongAttempts} WA` : ""}. Before checking any editorial, let's break down what tripped you up on ${pid}${recommendedProblems.length > 0 ? ", then reinforce with the practice below" : ""}.`;
         guidingQuestion = `For ${pid} (${primaryMissedSlot.name}), what approach did you try first, and which test case or edge case broke it?`;
       } else {
-        coachDiagnosis = `Let's review **${latestContest.contestName}** and sharpen the exact topics that slowed you down. Start with the personalized study picks below, then tackle these ${recommendedProblems.length} problems.`;
+        coachDiagnosis = `Let's review **${latestContest.contestName}** and sharpen the exact topics that slowed you down.`;
       }
     } else if (intent.mode === "stretch") {
-      coachDiagnosis = `Built a **${intent.minRating}–${intent.maxRating}** stretch set pushing **${profile.handle}** toward **${settings.targetRankLabel} (${settings.targetRating})**. Prove your key observation before coding in ${settings.preferredLanguage}.`;
+      coachDiagnosis = `Built a **${intent.minRating}–${intent.maxRating}** stretch ${recommendedProblems.length === 1 ? "problem" : "set"} pushing **${profile.handle}** toward **${settings.targetRankLabel} (${settings.targetRating})**. Prove your key observation before coding in ${settings.preferredLanguage}.`;
+    } else if (recommendedProblems.length > 0) {
+      coachDiagnosis = `Picked **${recommendedProblems.length} ${intent.tags.length > 0 ? intent.tags.join(" & ").toUpperCase() + " " : ""}${recommendedProblems.length === 1 ? "problem" : "problems"}** calibrated for your **${profile.rating} ${profile.rank}** level.`;
     } else {
-      coachDiagnosis = `Let's make **${intent.tags.join(" & ").toUpperCase()}** click for your **${profile.rating} ${profile.rank}** level. Start with the tailored video/guide below, then work through the graded problems in order.`;
+      coachDiagnosis = `Here are the best resources for **${(intent.tags[0] || "your topic").toUpperCase()}** tailored to your **${profile.rating} ${profile.rank}** level.`;
     }
+
+    // If the user is asking about a specific problem ID, check if we have its exact stored statement in Supabase/cache
+    const targetStatement = intent.targetProblemId
+      ? await getStoredStatement(intent.targetProblemId)
+      : null;
+    const targetStatementContext = targetStatement
+      ? `\nEXACT STORED PROBLEM STATEMENT FOR ${targetStatement.problemId} ("${targetStatement.name}", ${targetStatement.timeLimit}, ${targetStatement.memoryLimit}):
+${targetStatement.statement.join("\n\n")}
+${targetStatement.inputSpec ? `Input: ${targetStatement.inputSpec}` : ""}
+${targetStatement.outputSpec ? `Output: ${targetStatement.outputSpec}` : ""}
+${
+  targetStatement.samples.length > 0
+    ? `Sample 1 Input:\n${targetStatement.samples[0].input}\nSample 1 Output:\n${targetStatement.samples[0].output}`
+    : ""
+}\n`
+      : "";
 
     const apiKey = process.env.GEMINI_API_KEY;
     let aiEngine = "fallback";
     let geminiDebugError: string | undefined;
 
     if (apiKey && apiKey.trim().length > 10) {
-      const candidateModels = ["gemini-3.5-flash-lite"];
+      const preferredModel = guard.adminConfig.aiModel || "gemini-3.5-flash-lite";
+      const candidateModels = Array.from(
+        new Set([
+          preferredModel,
+          "gemini-3.5-flash-lite",
+          "gemini-3.5-flash",
+          "gemini-2.5-flash-lite",
+          "gemini-2.5-flash",
+        ])
+      );
       const genAI = new GoogleGenerativeAI(apiKey.trim());
 
       const contestContext = latestContest
@@ -580,17 +846,38 @@ export async function POST(req: NextRequest) {
               .join("\n")
           : "None (first turn today)";
 
-      const sysPrompt = `You are Monodot AI Coach, a sharp, empathetic, Codeforces-only competitive programming coach.
-Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
+      const modeGuidance =
+        intent.mode === "code_request"
+          ? `The user explicitly asked for CODE / SOLUTION (${intent.targetProblemId ? `for Codeforces ${intent.targetProblemId}` : "for an algorithm/topic"}) in ${intent.requestedLanguage}.
+- If you know the exact problem statement of ${intent.targetProblemId || "this problem"} with high confidence, populate "codeBlock" with complete, clean, bug-free, fast-I/O ${intent.requestedLanguage} code and explain the approach concisely in "coachMessage".
+- IMPORTANT: If ${intent.targetProblemId || "this problem"} is a brand-new or unfamiliar Codeforces problem whose exact statement you do NOT know for sure, DO NOT make up a fake solution or generic advice — honestly tell the user you don't have the statement for ${intent.targetProblemId} in memory yet and ask them to paste the problem statement here so you can solve it immediately.
+- Leave "dynamicResources" as [] unless the user explicitly asked for a video/guide. Leave "guidingQuestion" as "".`
+          : intent.mode === "explain_or_hint"
+            ? `The user is asking a direct question, explanation, debugging help, or hint (${intent.targetProblemId ? `about Codeforces ${intent.targetProblemId}` : "about a CP concept"}).
+- Answer their EXACT question directly, naturally, and thoroughly in "coachMessage" (use short paragraphs or bullet points if helpful; do NOT force a rigid template).
+- Only include "codeBlock" if a short code snippet genuinely helps explain the concept.
+- Leave "dynamicResources" as [] unless includeResources is true (${intent.includeResources}).`
+            : `The user wants practice problems or coaching (mode=${intent.mode}, selectedProblemsCount=${recommendedProblems.length}).
+- Answer naturally according to what they asked. If they asked for ${recommendedProblems.length} problem(s), reference that exact count — never pretend there are 3 problems if only 1 was selected.
+- Include ${intent.includeResources ? "1 to 2" : "0"} items in "dynamicResources" (prefer ${settings.learningFormat === "video" ? "YouTube videos" : settings.learningFormat === "docs" ? "USACO Guide / CP-Algorithms / Codeforces Blog articles" : "1 YouTube video + 1 article"}).`;
+
+      const sysPrompt = `You are Monodot AI Coach, a sharp, adaptive, Codeforces-only competitive programming coach.
+Return ONLY valid JSON matching this schema (no markdown fences, no extra text):
 {
-  "coachMessage": "2 to 4 concise, human, deeply personalized sentences. Do NOT include URLs. If mode is contest_review and the user missed a specific contest problem, explicitly reference that exact problem ID & name, diagnose the likely conceptual trap without spoiling full code, and coach them toward solving it right here.",
-  "guidingQuestion": "Optional 1-sentence interactive follow-up question asking the user about their thought process on the missed problem or topic so they can solve it with you right here (omit or empty string if streak/chill mode).",
+  "coachMessage": "Direct, natural, personalized answer tailored to the user's exact question. Use **bold** for emphasis and newlines for readability. Do NOT include raw URLs.",
+  "guidingQuestion": "Optional 1-sentence follow-up question ONLY when it genuinely helps (leave empty string otherwise).",
+  "codeBlock": {
+    "title": "Short title e.g. Codeforces 1985E — C++20 Solution (OMIT this entire object unless code is requested or helpful)",
+    "language": "${intent.requestedLanguage}",
+    "code": "Complete, properly indented code with \\n newlines",
+    "complexity": "e.g. O(N log N) time · O(N) space"
+  },
   "dynamicResources": [
     {
-      "title": "Specific video or article title tailored to THIS user's rating tier (${skillTierLabel(profile.rating)}) and struggle",
+      "title": "Specific video or article title tailored to THIS user's rating tier (${skillTierLabel(profile.rating)})",
       "source": "YouTube | USACO Guide | CP-Algorithms | CF Edu | Codeforces Blog",
       "kind": "video | article",
-      "searchQuery": "Highly specific search query (e.g., for YouTube or USACO Guide) suited to a ${profile.rating}-rated ${profile.rank} using ${settings.preferredLanguage}. Never generic.",
+      "searchQuery": "Highly specific search query suited to a ${profile.rating}-rated ${profile.rank} using ${intent.requestedLanguage}.",
       "whyForYou": "1 short sentence explaining why this suits THIS user's exact rating/weakness.",
       "durationLabel": "e.g. 12 min video · Beginner",
       "tag": "primary topic tag"
@@ -601,13 +888,14 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
   }
 }
 
-Rules:
-- Mode: ${intent.mode}. Include ${intent.includeResources ? "2" : "0"} items in dynamicResources (prefer ${settings.learningFormat === "video" ? "YouTube videos" : settings.learningFormat === "docs" ? "USACO Guide / CP-Algorithms / Codeforces Blog articles" : "1 YouTube video + 1 article"}).
-- NEVER give the exact same generic resource to a 900 Newbie and a 1700 Expert — match depth and tone to ${profile.rating} (${profile.rank}) aiming for ${settings.targetRating} (${settings.targetRankLabel}).
-- User Profile: handle=${profile.handle}, rating=${profile.rating} (${profile.rank}), goal=${settings.targetRating} (${settings.targetRankLabel}), language=${settings.preferredLanguage}.
+Mode Instructions:
+${modeGuidance}
+
+Context:
+- User Profile: handle=${profile.handle}, rating=${profile.rating} (${profile.rank}), goal=${settings.targetRating} (${settings.targetRankLabel}), language=${intent.requestedLanguage}.
 - User Tag Performance: ${tagSummary}.
 - Latest Contest Telemetry: ${contestContext}
-- Problems selected for the user below your message: ${recommendedProblems.map((p) => `${p.problemId} "${p.name}" (rating ${p.rating}, tags: ${p.tags.join("/")}${p.isContestUpsolve ? ", MISSED IN LAST CONTEST" : ""})`).join(" | ")}.
+- Selected practice problems attached below your message: ${recommendedProblems.length > 0 ? recommendedProblems.map((p) => `${p.problemId} "${p.name}" (rating ${p.rating}, tags: ${p.tags.join("/")}${p.isContestUpsolve ? ", MISSED IN LAST CONTEST" : ""})`).join(" | ") : "None (do not mention any attached problem list)"}.${targetStatementContext}
 - Recent Conversation Today:
 ${historyText}
 
@@ -618,8 +906,8 @@ User's latest message: "${prompt}"`;
           const model = genAI.getGenerativeModel({
             model: modelName,
             generationConfig: {
-              temperature: 0.5,
-              maxOutputTokens: 900,
+              temperature: intent.mode === "code_request" ? 0.25 : 0.5,
+              maxOutputTokens: 4096,
               responseMimeType: "application/json",
             },
           });
@@ -631,8 +919,26 @@ User's latest message: "${prompt}"`;
               coachDiagnosis = parsed.coachMessage.trim();
               if (parsed.guidingQuestion && parsed.guidingQuestion.trim()) {
                 guidingQuestion = parsed.guidingQuestion.trim();
-              } else if (intent.mode === "chill") {
+              } else if (
+                intent.mode === "chill" ||
+                intent.mode === "code_request"
+              ) {
                 guidingQuestion = undefined;
+              }
+
+              if (
+                parsed.codeBlock &&
+                typeof parsed.codeBlock.code === "string" &&
+                parsed.codeBlock.code.trim().length > 0
+              ) {
+                codeBlock = {
+                  title: parsed.codeBlock.title?.trim(),
+                  language:
+                    parsed.codeBlock.language?.trim() ||
+                    intent.requestedLanguage,
+                  code: parsed.codeBlock.code.replace(/\r\n/g, "\n").trim(),
+                  complexity: parsed.codeBlock.complexity?.trim(),
+                };
               }
 
               if (
@@ -681,6 +987,30 @@ User's latest message: "${prompt}"`;
               aiEngine = modelName;
               geminiDebugError = undefined;
               break;
+            } else if (!text.trim().startsWith("{")) {
+              // Graceful fallback ONLY if Gemini returned plain markdown (never dump raw truncated JSON!)
+              const fenced = text.match(/```([a-zA-Z0-9+#.-]*)\n([\s\S]*?)```/);
+              if (fenced) {
+                codeBlock = {
+                  title: intent.targetProblemId
+                    ? `Codeforces ${intent.targetProblemId} — ${intent.requestedLanguage}`
+                    : `${intent.requestedLanguage} Solution`,
+                  language: fenced[1]?.trim() || intent.requestedLanguage,
+                  code: fenced[2].trim(),
+                };
+                const prose = text.replace(fenced[0], "").trim();
+                coachDiagnosis =
+                  prose ||
+                  `Here is the **${intent.requestedLanguage}** solution:`;
+              } else {
+                coachDiagnosis = text;
+              }
+              aiEngine = modelName;
+              geminiDebugError = undefined;
+              break;
+            } else {
+              // Truncated/malformed JSON — try next model in candidateModels
+              geminiDebugError = `Truncated JSON from ${modelName}`;
             }
           }
         } catch (geminiErr) {
@@ -717,6 +1047,7 @@ User's latest message: "${prompt}"`;
       contextLabel: intent.contextLabel,
       message: coachDiagnosis,
       guidingQuestion,
+      codeBlock,
       resources,
       problems: recommendedProblems,
     });

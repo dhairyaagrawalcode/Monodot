@@ -8,9 +8,11 @@ import {
   ArrowUp,
   Bookmark,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronDown,
   Code2,
+  Copy,
   Eye,
   EyeOff,
   Lightbulb,
@@ -25,10 +27,10 @@ import {
 import { AppShell, MonodotMark } from "@/components/app-shell";
 import { useMonodot } from "@/context/monodot-context";
 import { buildRealActivitySummary } from "@/lib/cf/activity";
-import { ChatMessage, RecommendedProblem } from "@/types/monodot";
+import { ChatCodeBlock, ChatMessage, RecommendedProblem } from "@/types/monodot";
 
 function formatRichMarkdown(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
@@ -37,8 +39,69 @@ function formatRichMarkdown(text: string) {
         </strong>
       );
     }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-white/[0.07] border border-white/[0.09] font-mono text-[12.5px] text-[#e4e4e7]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
+}
+
+function CoachCodeCard({ block }: { block: ChatCodeBlock }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(block.code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="rounded-xl bg-[#0b0b0f] border border-white/[0.09] overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-white/[0.07] bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Code2 className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+          <span className="text-[12.5px] font-medium text-[#fafafa] truncate">
+            {block.title || `${block.language} Solution`}
+          </span>
+          <span className="px-2 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] font-mono text-[10.5px] text-[#a1a1aa]">
+            {block.language}
+          </span>
+          {block.complexity && (
+            <span className="hidden sm:inline px-2 py-0.5 rounded bg-[#10b981]/10 border border-[#10b981]/20 font-mono text-[10.5px] text-[#34d399]">
+              {block.complexity}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[11.5px] text-[#d4d4d8] hover:text-[#fafafa] transition-colors cursor-pointer"
+        >
+          {copied ? (
+            <>
+              <Check className="w-3 h-3 text-[#34d399]" />
+              <span className="text-[#34d399]">Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3 h-3" />
+              <span>Copy code</span>
+            </>
+          )}
+        </button>
+      </div>
+      <pre className="p-4 overflow-x-auto font-mono text-[12.5px] leading-[20px] text-[#e4e4e7]">
+        <code>{block.code}</code>
+      </pre>
+    </div>
+  );
 }
 
 function formatMessageTime(iso: string) {
@@ -432,6 +495,11 @@ export default function TodayCoachPage() {
     settings,
     updateSettings,
     dailySession,
+    dailyPromptsUsed,
+    dailyPromptLimit,
+    recordDailyPromptUsed,
+    aiDisabledForUser,
+    adminConfig,
     seenProblemIds,
     curatedResources,
     featuredPrompts,
@@ -548,10 +616,28 @@ export default function TodayCoachPage() {
   const goalComplete = solvedToday >= dailyGoal;
 
   const hasConversation = dailySession.messages.length > 0;
+  const remainingPrompts = Math.max(0, dailyPromptLimit - dailyPromptsUsed);
+  const limitReached = aiDisabledForUser || remainingPrompts <= 0;
+  const usagePct = Math.min(
+    100,
+    Math.round((dailyPromptsUsed / Math.max(1, dailyPromptLimit)) * 100)
+  );
 
   const sendPrompt = async (promptText: string) => {
     const trimmed = promptText.trim();
     if (!trimmed || isLoading) return;
+    if (limitReached) {
+      appendMessages([
+        {
+          id: `limit-${Date.now()}`,
+          role: "assistant",
+          content: `You've reached your daily limit of **${dailyPromptLimit} prompts** today. Your quota resets fresh at midnight (${timeRemainingLabel}).`,
+          contextLabel: "Daily Limit Reached",
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      return;
+    }
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -572,6 +658,7 @@ export default function TodayCoachPage() {
       content: m.content,
     }));
 
+    recordDailyPromptUsed();
     appendMessages([userMsg]);
     setInput("");
     setIsLoading(true);
@@ -587,6 +674,7 @@ export default function TodayCoachPage() {
           settings,
           excludeProblemIds,
           recentHistory,
+          maxProblemsPerReply: adminConfig.maxProblemsPerReply,
         }),
       });
       const data = await res.json();
@@ -598,6 +686,7 @@ export default function TodayCoachPage() {
         content: data.message,
         guidingQuestion: data.guidingQuestion,
         contextLabel: data.contextLabel,
+        codeBlock: data.codeBlock,
         resources: data.resources ?? [],
         problems: data.problems ?? [],
         createdAt: new Date().toISOString(),
@@ -643,15 +732,49 @@ export default function TodayCoachPage() {
     </div>
   );
 
-  const topBarRight = hasConversation ? (
-    <button
-      type="button"
-      onClick={clearTodaysDesk}
-      className="px-3 py-1.5 rounded-full btn-subtle text-[12px] font-medium cursor-pointer"
+  const usagePill = (
+    <div
+      title={`${remainingPrompts} of ${dailyPromptLimit} daily prompts remaining · Resets at midnight (${timeRemainingLabel})`}
+      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-mono tabular-nums ${
+        limitReached
+          ? "bg-rose-500/10 border-rose-500/30 text-rose-300"
+          : remainingPrompts <= 4
+            ? "bg-amber-500/10 border-amber-500/25 text-amber-300"
+            : "bg-white/[0.03] border-white/[0.08] text-[#a1a1aa]"
+      }`}
     >
-      Start Fresh
-    </button>
-  ) : undefined;
+      <span className="w-12 h-1.5 rounded-full bg-white/[0.08] overflow-hidden hidden sm:inline-block">
+        <span
+          className={`block h-full rounded-full transition-all ${
+            limitReached
+              ? "bg-rose-400"
+              : remainingPrompts <= 4
+                ? "bg-amber-400"
+                : "bg-[#fafafa]"
+          }`}
+          style={{ width: `${usagePct}%` }}
+        />
+      </span>
+      <span>
+        {dailyPromptsUsed}/{dailyPromptLimit} prompts
+      </span>
+    </div>
+  );
+
+  const topBarRight = (
+    <div className="flex items-center gap-2.5">
+      {usagePill}
+      {hasConversation && (
+        <button
+          type="button"
+          onClick={clearTodaysDesk}
+          className="px-3 py-1.5 rounded-full btn-subtle text-[12px] font-medium cursor-pointer"
+        >
+          Start Fresh
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <AppShell topBarLeft={topBarLeft} topBarRight={topBarRight}>
@@ -717,7 +840,7 @@ export default function TodayCoachPage() {
 
                   <button
                     type="submit"
-                    disabled={isLoading || !input.trim()}
+                    disabled={isLoading || !input.trim() || limitReached}
                     aria-label="Send message"
                     className="w-8 h-8 rounded-full btn-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
                   >
@@ -823,58 +946,60 @@ export default function TodayCoachPage() {
                     transition={{ duration: 0.24 }}
                     className="space-y-6"
                   >
-                    {/* Quiet, Non-Technical Context Summary */}
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedDetailsId(detailsOpen ? null : msg.id)
-                        }
-                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-white/[0.025] border border-white/[0.07] hover:border-white/[0.14] transition-colors cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2 text-[12px] text-[#a1a1aa] truncate">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" />
-                          <span className="truncate">
-                            Skipped your {analytics.totalSolvedCount} already-solved
-                            problems · Tailored for {profile.handle}
-                          </span>
-                        </div>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-[#71717a] shrink-0 transition-transform ${
-                            detailsOpen ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
+                    {/* Quiet Context Summary — only shown when practice problems are attached */}
+                    {msg.problems && msg.problems.length > 0 && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedDetailsId(detailsOpen ? null : msg.id)
+                          }
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-white/[0.025] border border-white/[0.07] hover:border-white/[0.14] transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-[12px] text-[#a1a1aa] truncate">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" />
+                            <span className="truncate">
+                              Skipped your {analytics.totalSolvedCount} already-solved
+                              problems · Tailored for {profile.handle}
+                            </span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-[#71717a] shrink-0 transition-transform ${
+                              detailsOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
 
-                      <AnimatePresence>
-                        {detailsOpen && (
-                          <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: "auto" }}
-                            exit={{ opacity: 0, height: 0 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="mt-2 px-4 py-2.5 rounded-xl bg-[#0e0e11] border border-white/[0.06] text-[12px] text-[#71717a] flex flex-wrap gap-4">
-                              <span>Rating: {profile.rating}</span>
-                              <span>Goal: {settings.targetRating}</span>
-                              <span>Language: {settings.preferredLanguage}</span>
-                              <span>
-                                Style:{" "}
-                                {settings.learningFormat === "video"
-                                  ? "Videos first"
-                                  : settings.learningFormat === "docs"
-                                    ? "Guides first"
-                                    : "Videos & Guides"}
-                              </span>
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
+                        <AnimatePresence>
+                          {detailsOpen && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: "auto" }}
+                              exit={{ opacity: 0, height: 0 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="mt-2 px-4 py-2.5 rounded-xl bg-[#0e0e11] border border-white/[0.06] text-[12px] text-[#71717a] flex flex-wrap gap-4">
+                                <span>Rating: {profile.rating}</span>
+                                <span>Goal: {settings.targetRating}</span>
+                                <span>Language: {settings.preferredLanguage}</span>
+                                <span>
+                                  Style:{" "}
+                                  {settings.learningFormat === "video"
+                                    ? "Videos first"
+                                    : settings.learningFormat === "docs"
+                                      ? "Guides first"
+                                      : "Videos & Guides"}
+                                </span>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    )}
 
                     {/* Plain Coach Explanation */}
                     <div className="pl-4 border-l-2 border-white/25 space-y-3">
-                      <p className="text-[14.5px] leading-[24px] text-[#d4d4d8]">
+                      <p className="text-[14.5px] leading-[24px] text-[#d4d4d8] whitespace-pre-line">
                         {formatRichMarkdown(msg.content)}
                       </p>
 
@@ -895,6 +1020,9 @@ export default function TodayCoachPage() {
                         </button>
                       )}
                     </div>
+
+                    {/* Code Block (shown when user asks for code or a code snippet helps) */}
+                    {msg.codeBlock && <CoachCodeCard block={msg.codeBlock} />}
 
                     {/* Step 1: Watch or Read First */}
                     {msg.resources && msg.resources.length > 0 && (
@@ -1066,13 +1194,18 @@ export default function TodayCoachPage() {
                   ref={followUpRef}
                   type="text"
                   value={input}
+                  disabled={limitReached}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask a follow-up, ask for a hint, or ask for another problem..."
-                  className="flex-1 bg-transparent border-0 p-0 focus:ring-0 focus:outline-none text-[13.5px] text-[#fafafa] placeholder:text-[#52525b]"
+                  placeholder={
+                    limitReached
+                      ? `Daily limit reached (${dailyPromptLimit}/${dailyPromptLimit}) · Resets in ${timeRemainingLabel}`
+                      : "Ask for 1 problem, code for a problem ID, a hint, or any CP question..."
+                  }
+                  className="flex-1 bg-transparent border-0 p-0 focus:ring-0 focus:outline-none text-[13.5px] text-[#fafafa] placeholder:text-[#52525b] disabled:opacity-50"
                 />
                 <button
                   type="submit"
-                  disabled={isLoading || !input.trim()}
+                  disabled={isLoading || !input.trim() || limitReached}
                   aria-label="Send message"
                   className="w-8 h-8 rounded-full btn-white flex items-center justify-center disabled:opacity-35 cursor-pointer shrink-0"
                 >

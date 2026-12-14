@@ -101,7 +101,7 @@ interface StatementData {
   inputSpec: string;
   outputSpec: string;
   samples: { input: string; output: string; note?: string }[];
-  source: "curated" | "ai-summary";
+  source: "curated" | "dataset" | "user-paste" | "ai-summary";
 }
 
 function parseCFProblemId(raw: string): { contestId: number; index: string; problemId: string } | null {
@@ -133,7 +133,17 @@ function formatMemory(kb?: number): string {
 
 function SolvedWorkspaceInner() {
   const searchParams = useSearchParams();
-  const { profile, analytics, settings, setVerifiedAccount } = useMonodot();
+  const {
+    profile,
+    analytics,
+    settings,
+    setVerifiedAccount,
+    dailyPromptsUsed,
+    dailyPromptLimit,
+    recordDailyPromptUsed,
+    timeRemainingLabel,
+  } = useMonodot();
+  const aiLimitReached = dailyPromptsUsed >= dailyPromptLimit;
 
   const solvedList: SolvedSubmission[] = useMemo(
     () => analytics.solvedSubmissions ?? [],
@@ -161,9 +171,38 @@ function SolvedWorkspaceInner() {
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const [review, setReview] = useState<OptimizeReview | null>(null);
   const [copiedOptimized, setCopiedOptimized] = useState(false);
-  const [rightTab, setRightTab] = useState<"code" | "question">("code");
   const [statement, setStatement] = useState<StatementData | null>(null);
   const [loadingStatement, setLoadingStatement] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [savingPaste, setSavingPaste] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+
+  const handleSavePastedStatement = async () => {
+    if (!selected || !pasteText.trim() || savingPaste) return;
+    setSavingPaste(true);
+    setPasteError(null);
+    try {
+      const res = await fetch("/api/cf/statement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          problemId: selected.problemId,
+          name: selected.name,
+          rawText: pasteText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not parse statement.");
+      setStatement(data as StatementData);
+      setPasteText("");
+    } catch (err) {
+      setPasteError(
+        err instanceof Error ? err.message : "Could not save statement."
+      );
+    } finally {
+      setSavingPaste(false);
+    }
+  };
 
   // Load saved code snippets from localStorage
   useEffect(() => {
@@ -412,6 +451,13 @@ function SolvedWorkspaceInner() {
 
   const handleOptimize = async () => {
     if (!selected || !code.trim() || optimizing) return;
+    if (aiLimitReached) {
+      setOptimizeError(
+        `Daily AI limit reached (${dailyPromptLimit}/${dailyPromptLimit} prompts used today). Resets in ${timeRemainingLabel}.`
+      );
+      return;
+    }
+    recordDailyPromptUsed();
     setOptimizing(true);
     setOptimizeError(null);
     setReview(null);
@@ -581,15 +627,11 @@ function SolvedWorkspaceInner() {
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 mt-1 text-[11px] text-[#71717a] tabular-nums">
-                      {sub.rating && (
-                        <span className="text-[#a1a1aa]">{sub.rating}</span>
-                      )}
-                      <span>·</span>
-                      <span>{sub.runtimeMs}ms</span>
-                      <span>·</span>
-                      <span>{formatMemory(sub.memoryKb)}</span>
-                    </div>
+                    {sub.rating && (
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-[#71717a] tabular-nums">
+                        <span className="text-[#a1a1aa]">Rating {sub.rating}</span>
+                      </div>
+                    )}
                   </button>
                 );
               })
@@ -631,12 +673,7 @@ function SolvedWorkspaceInner() {
                     {selected.isSolved && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#10b981]/15 border border-[#10b981]/30 text-[11px] font-medium text-[#34d399]">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>
-                          AC
-                          {selected.runtimeMs !== undefined
-                            ? ` · ${selected.runtimeMs}ms · ${formatMemory(selected.memoryKb)}`
-                            : ""}
-                        </span>
+                        <span>AC</span>
                       </span>
                     )}
                   </div>
@@ -685,36 +722,24 @@ function SolvedWorkspaceInner() {
                 </div>
               </div>
 
-              {/* Inline Question / Code Tabs */}
-              <div className="inline-flex p-1 rounded-xl bg-[#0e0e12] border border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setRightTab("code")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
-                    rightTab === "code"
-                      ? "bg-[#fafafa] text-[#09090b]"
-                      : "text-[#a1a1aa] hover:text-[#fafafa]"
-                  }`}
-                >
-                  <Code2 className="w-3.5 h-3.5" />
-                  <span>Code &amp; Optimize</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightTab("question")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
-                    rightTab === "question"
-                      ? "bg-[#fafafa] text-[#09090b]"
-                      : "text-[#a1a1aa] hover:text-[#fafafa]"
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Question</span>
-                </button>
-              </div>
+              {/* Unified Question -> Code Flow */}
+              <div className="space-y-5">
+                {/* 1. PROBLEM STATEMENT CARD */}
+                <section className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="w-3.5 h-3.5 text-[#38bdf8]" />
+                      <h3 className="text-[13px] font-semibold text-[#fafafa]">
+                        Question Statement
+                      </h3>
+                    </div>
+                    {statement && (
+                      <span className="font-mono text-[11px] text-[#71717a]">
+                        {statement.timeLimit} · {statement.memoryLimit}
+                      </span>
+                    )}
+                  </div>
 
-              {rightTab === "question" ? (
-                <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] p-5 space-y-4">
                   {loadingStatement ? (
                     <div className="space-y-2.5 animate-pulse">
                       <div className="h-3.5 w-full rounded bg-white/[0.06]" />
@@ -723,20 +748,6 @@ function SolvedWorkspaceInner() {
                     </div>
                   ) : statement ? (
                     <>
-                      <div className="flex items-center justify-between text-[11.5px] font-mono text-[#a1a1aa]">
-                        <span>
-                          {statement.timeLimit} · {statement.memoryLimit}
-                        </span>
-                        <a
-                          href={selected.problemUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#d4d4d8] hover:text-white inline-flex items-center gap-1"
-                        >
-                          <span>Official CF Statement</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
                       <div className="space-y-3 text-[13.5px] leading-[22px] text-[#d4d4d8]">
                         {statement.statement.map((p, i) => (
                           <p key={i}>{p}</p>
@@ -784,9 +795,9 @@ function SolvedWorkspaceInner() {
                       )}
                     </>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-3.5">
                       <p className="text-[13px] text-[#a1a1aa]">
-                        Full statement for {selected.problemId} is behind Codeforces Cloudflare — open it directly on Codeforces or launch the Split Workspace.
+                        Statement for {selected.problemId} isn&apos;t in the shared database yet. Open it on Codeforces, or paste the copied problem text below to parse &amp; cache it.
                       </p>
                       <a
                         href={selected.problemUrl}
@@ -797,11 +808,34 @@ function SolvedWorkspaceInner() {
                         <span>Open on Codeforces</span>
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
+                      <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                        <textarea
+                          rows={4}
+                          value={pasteText}
+                          onChange={(e) => setPasteText(e.target.value)}
+                          placeholder="Paste copied statement + samples from Codeforces here..."
+                          className="w-full rounded-xl bg-[#09090c] border border-white/[0.09] focus:border-white/25 p-3 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none resize-y"
+                        />
+                        {pasteError && (
+                          <p className="text-[12px] text-[#fb7185]">{pasteError}</p>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleSavePastedStatement()}
+                          disabled={savingPaste || pasteText.trim().length < 20}
+                          className="px-4 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-[12px] font-medium text-[#fafafa] transition-colors cursor-pointer disabled:opacity-40"
+                        >
+                          {savingPaste
+                            ? "Parsing & saving..."
+                            : "Parse & Save Statement"}
+                        </button>
+                      </div>
                     </div>
                   )}
-                </div>
-              ) : (
-                <>
+                </section>
+
+                {/* 2. CODE EDITOR & OPTIMIZER */}
+                <div className="space-y-5 min-w-0">
               {/* Editor Shell */}
               <div className="rounded-2xl bg-[#0e0e12] border border-white/[0.08] overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-white/[0.065] flex flex-wrap items-center justify-between gap-2 bg-[#0b0b0f]">
@@ -880,7 +914,12 @@ function SolvedWorkspaceInner() {
                     <button
                       type="button"
                       onClick={() => void handleOptimize()}
-                      disabled={optimizing || code.trim().length < 10}
+                      disabled={optimizing || code.trim().length < 10 || aiLimitReached}
+                      title={
+                        aiLimitReached
+                          ? `Daily AI limit reached (${dailyPromptLimit}/${dailyPromptLimit})`
+                          : `Uses 1 daily AI prompt (${dailyPromptsUsed}/${dailyPromptLimit} used today)`
+                      }
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full btn-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-40"
                     >
                       {optimizing ? (
@@ -1040,8 +1079,8 @@ function SolvedWorkspaceInner() {
                   </div>
                 </section>
               )}
-                </>
-              )}
+                </div>
+              </div>
             </div>
           )}
         </div>

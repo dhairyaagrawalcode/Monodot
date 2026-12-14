@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, Reorder, useDragControls } from "framer-motion";
 import {
   BarChart3,
@@ -175,8 +175,13 @@ function ReorderableNavItem({
 
 export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     hydrated,
+    isDeviceLoggedIn,
+    accountSuspended,
+    adminConfig,
+    signOutDevice,
     profile,
     analytics,
     bookmarks,
@@ -200,6 +205,13 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(
     null
   );
+
+  // No demo workspace — require a connected Codeforces account on all workspace routes
+  useEffect(() => {
+    if (hydrated && !isDeviceLoggedIn) {
+      router.replace("/login");
+    }
+  }, [hydrated, isDeviceLoggedIn, router]);
 
   // Smoothly open sidebar from closed (60px) -> saved width on fresh page load / refresh
   // (StrictMode-safe: only mark entrance played once the width expansion actually runs)
@@ -412,12 +424,16 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
       label: "Solved",
       icon: Code2,
     },
-    {
-      href: "/upsolve",
-      label: "Bookmarks",
-      icon: Bookmark,
-      badge: bookmarkCount,
-    },
+    ...(adminConfig.enableBookmarks !== false
+      ? [
+          {
+            href: "/upsolve",
+            label: "Bookmarks",
+            icon: Bookmark,
+            badge: bookmarkCount,
+          },
+        ]
+      : []),
     {
       href: "/settings",
       label: "Settings",
@@ -433,6 +449,62 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navOrder, bookmarkCount]);
 
+  if (hydrated && !isDeviceLoggedIn) {
+    return <div className="h-screen w-full bg-[#050507]" />;
+  }
+
+  if (hydrated && accountSuspended.suspended) {
+    return (
+      <div className="h-screen w-full bg-[#050507] text-[#fafafa] flex items-center justify-center p-6">
+        <div className="max-w-[440px] w-full rounded-2xl bg-[#0e0e12] border border-[#f43f5e]/30 p-7 space-y-4 text-center shadow-2xl">
+          <div className="w-11 h-11 rounded-full bg-[#f43f5e]/15 border border-[#f43f5e]/30 text-[#fb7185] font-mono text-[18px] font-bold flex items-center justify-center mx-auto">
+            !
+          </div>
+          <h1 className="text-[19px] font-semibold text-[#fafafa]">
+            Account Suspended
+          </h1>
+          <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
+            Your Monodot access for{" "}
+            <strong className="font-mono text-[#fafafa]">
+              {profile.handle}
+            </strong>{" "}
+            has been suspended by an administrator.
+            {accountSuspended.reason ? (
+              <span className="block mt-2 px-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[#fda4af]">
+                Reason: {accountSuspended.reason}
+              </span>
+            ) : null}
+          </p>
+          <button
+            type="button"
+            onClick={signOutDevice}
+            className="w-full py-2.5 px-4 rounded-xl btn-subtle text-[12.5px] font-medium cursor-pointer"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (hydrated && adminConfig.maintenanceMode) {
+    return (
+      <div className="h-screen w-full bg-[#050507] text-[#fafafa] flex items-center justify-center p-6">
+        <div className="max-w-[440px] w-full rounded-2xl bg-[#0e0e12] border border-white/[0.1] p-7 space-y-4 text-center shadow-2xl">
+          <div className="flex justify-center">
+            <MonodotMark className="w-10 h-10" />
+          </div>
+          <h1 className="text-[19px] font-semibold text-[#fafafa]">
+            Monodot is Under Maintenance
+          </h1>
+          <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
+            We&apos;re deploying a quick upgrade to keep your Codeforces training fast and reliable. Please check back in a few minutes.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen w-full bg-[#050507] text-[#fafafa] flex p-2 overflow-hidden">
       {/* Clean, Effortless Resizable Left Navigation Rail */}
@@ -442,11 +514,11 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
           maxWidth: "25vw",
         }}
         className={`shrink-0 flex flex-col justify-between py-2 px-2 select-none overflow-hidden ${
-          entrancePhase === "opening" && !isResizing
-            ? "transition-[width] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width]"
-            : isToggling && !isResizing
-              ? "transition-[width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width]"
-              : "transition-none"
+          isResizing || !hydrated
+            ? "transition-none"
+            : entrancePhase === "opening"
+              ? "transition-[width] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width]"
+              : "transition-[width] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width]"
         } ${!hydrated ? "monodot-prehydrate-hide" : ""}`}
       >
         <div className="space-y-3">
@@ -573,11 +645,11 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
           {/* Quiet Strava-Style Daily Habit Tracker (Skeleton until hydrated — zero demo flash) */}
           <div
             className={`relative rounded-xl bg-[#0c0c0f] border border-white/[0.07] overflow-hidden ${
-              entrancePhase === "opening"
-                ? "transition-[height] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-                : isToggling
-                  ? "transition-[height] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  : ""
+              isResizing || !hydrated
+                ? "transition-none"
+                : entrancePhase === "opening"
+                  ? "transition-[height] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  : "transition-[height] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
             } ${effectiveCollapsed ? "h-11" : "h-[112px]"}`}
           >
             {!hydrated ? (
@@ -799,6 +871,19 @@ export function AppShell({ topBarLeft, topBarRight, children }: AppShellProps) {
 
       {/* Main Floating Inner Dark Stage */}
       <div className="flex-1 min-w-0 rounded-[18px] stage-surface flex flex-col h-full overflow-hidden">
+        {adminConfig.announcementEnabled && adminConfig.announcementText.trim() && (
+          <div
+            className={`shrink-0 px-4 py-2 text-[12px] border-b flex items-center justify-center text-center ${
+              adminConfig.announcementTone === "warning"
+                ? "bg-amber-500/10 border-amber-500/25 text-amber-200"
+                : adminConfig.announcementTone === "success"
+                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-200"
+                  : "bg-sky-500/10 border-sky-500/25 text-sky-200"
+            }`}
+          >
+            {adminConfig.announcementText}
+          </div>
+        )}
         {(topBarLeft || topBarRight) && (
           <header className="h-[54px] shrink-0 px-6 border-b border-white/[0.065] flex items-center justify-between gap-4 bg-[#09090b]/85 backdrop-blur-xl">
             <div className="flex items-center gap-3 min-w-0">{topBarLeft}</div>

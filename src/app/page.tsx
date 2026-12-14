@@ -71,7 +71,7 @@ const STUDY_CARDS = [
     rating: "1500 – 1900",
     links: [
       { label: "USACO Guide", href: "https://usaco.guide/gold/dp-trees" },
-      { label: "Practice now", href: "/coach" },
+      { label: "Practice now", href: "/login" },
     ],
   },
   {
@@ -90,7 +90,7 @@ const STUDY_CARDS = [
     rating: "1300 – 1700",
     links: [
       { label: "USACO Guide", href: "https://usaco.guide/silver/greedy-sorting" },
-      { label: "Practice now", href: "/coach" },
+      { label: "Practice now", href: "/login" },
     ],
   },
 ];
@@ -117,7 +117,7 @@ export default function ProductLandingPage() {
 
   const handleTryMood = () => {
     setDraftPrompt(activeMood.prompt);
-    router.push("/coach");
+    router.push("/login");
   };
 
   return (
@@ -181,13 +181,6 @@ export default function ProductLandingPage() {
           >
             <span>Connect Codeforces</span>
             <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link
-            href="/coach"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl btn-subtle text-[13.5px] font-medium"
-          >
-            <PlayCircle className="w-4 h-4 text-[#a1a1aa]" />
-            <span>Try Demo Workspace</span>
           </Link>
         </motion.div>
 
@@ -359,7 +352,7 @@ export default function ProductLandingPage() {
                           </div>
                         </div>
                         <Link
-                          href="/coach"
+                          href="/login"
                           className="px-3 py-1 rounded-full btn-white text-[11.5px] font-semibold"
                         >
                           Solve ↗
@@ -817,7 +810,7 @@ export default function ProductLandingPage() {
           <div className="space-y-2.5">
             <div className="font-semibold text-[#fafafa]">App</div>
             <div className="flex flex-col gap-2 text-[#71717a]">
-              <Link href="/coach" className="hover:text-[#fafafa]">
+              <Link href="/login" className="hover:text-[#fafafa]">
                 Today
               </Link>
               <Link href="/analysis" className="hover:text-[#fafafa]">

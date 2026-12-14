@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -68,13 +68,36 @@ export default function SettingsPage() {
     timeRemainingLabel,
     clearTodaysDesk,
     signOutDevice,
+    saveOnboardingProfile,
   } = useMonodot();
 
   const [activeSection, setActiveSection] = useState<SettingsSection>("account");
   const [saved, setSaved] = useState(false);
   const [cleared, setCleared] = useState(false);
+  const [fullNameInput, setFullNameInput] = useState("");
+  const [emailInput, setEmailInput] = useState("");
+  const [collegeInput, setCollegeInput] = useState("");
+
+  useEffect(() => {
+    setFullNameInput(profile.fullName ?? "");
+    setEmailInput(profile.googleEmail ?? "");
+    setCollegeInput(profile.college ?? "");
+  }, [profile.fullName, profile.googleEmail, profile.college]);
 
   const handleSave = () => {
+    if (fullNameInput.trim() || emailInput.trim() || collegeInput.trim()) {
+      saveOnboardingProfile({
+        fullName: fullNameInput.trim() || profile.fullName || profile.handle,
+        age: profile.age,
+        email: emailInput.trim() || profile.googleEmail,
+        background: profile.background || "College Student",
+        college: collegeInput.trim() || undefined,
+        targetRating: settings.targetRating,
+        targetRankLabel: settings.targetRankLabel,
+        dailyProblemGoal: settings.dailyProblemGoal,
+        preferredLanguage: settings.preferredLanguage,
+      });
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -158,6 +181,49 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                  {/* Editable Profile Details */}
+                  <div className="py-5 space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] font-medium text-[#a1a1aa]">
+                          Full Name
+                        </label>
+                        <input
+                          type="text"
+                          value={fullNameInput}
+                          onChange={(e) => setFullNameInput(e.target.value)}
+                          placeholder="Your name"
+                          className="w-full rounded-xl bg-[#0e0e12] border border-white/[0.09] focus:border-white/30 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] font-medium text-[#a1a1aa]">
+                          Email Address
+                        </label>
+                        <input
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="you@email.com"
+                          className="w-full rounded-xl bg-[#0e0e12] border border-white/[0.09] focus:border-white/30 px-3.5 py-2 font-mono text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] font-medium text-[#a1a1aa]">
+                        College / Campus{" "}
+                        <span className="text-[#52525b] font-normal">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={collegeInput}
+                        onChange={(e) => setCollegeInput(e.target.value)}
+                        placeholder="e.g. NST Blr, IIT Delhi"
+                        className="w-full rounded-xl bg-[#0e0e12] border border-white/[0.09] focus:border-white/30 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
                   <div className="py-5 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="w-9 h-9 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#a1a1aa]">
@@ -168,11 +234,11 @@ export default function SettingsPage() {
                           Email Account
                         </div>
                         <div className="font-mono text-[12px] text-[#71717a]">
-                          {profile.googleEmail || "Not set (Demo Workspace)"}
+                          {profile.googleEmail || "Not set"}
                         </div>
                       </div>
                     </div>
-                    {profile.handle !== "monodot_demo" && profile.googleEmail ? (
+                    {profile.googleEmail ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-[11.5px] text-[#d4d4d8]">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
                         Connected
@@ -180,7 +246,7 @@ export default function SettingsPage() {
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-[11.5px] text-[#a1a1aa]">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
-                        Demo Mode
+                        Incomplete
                       </span>
                     )}
                   </div>
@@ -509,6 +575,49 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                  {/* Editable Profile Details */}
+                  <div className="py-5 space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] font-medium text-[#a1a1aa]">
+                          Full Name
+                        </label>
+                        <input
+                          type="text"
+                          value={fullNameInput}
+                          onChange={(e) => setFullNameInput(e.target.value)}
+                          placeholder="Your name"
+                          className="w-full rounded-xl bg-[#0e0e12] border border-white/[0.09] focus:border-white/30 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] font-medium text-[#a1a1aa]">
+                          Email Address
+                        </label>
+                        <input
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="you@email.com"
+                          className="w-full rounded-xl bg-[#0e0e12] border border-white/[0.09] focus:border-white/30 px-3.5 py-2 font-mono text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] font-medium text-[#a1a1aa]">
+                        College / Campus{" "}
+                        <span className="text-[#52525b] font-normal">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={collegeInput}
+                        onChange={(e) => setCollegeInput(e.target.value)}
+                        placeholder="e.g. NST Blr, IIT Delhi"
+                        className="w-full rounded-xl bg-[#0e0e12] border border-white/[0.09] focus:border-white/30 px-3.5 py-2 text-[13px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
                   <div className="py-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <div className="text-[13.5px] font-medium text-[#fafafa]">

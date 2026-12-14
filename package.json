@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:statements": "node scripts/seed-cf-statements.mjs"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

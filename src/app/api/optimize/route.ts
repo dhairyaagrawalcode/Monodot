@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { logPlatformEvent } from "@/lib/supabase/telemetry";
+import { enforceAiAccessAndQuota } from "@/lib/ai/guard";
 
 const OPT_RATE_WINDOW_MS = 60 * 1000;
 const OPT_MAX_PER_WINDOW = 10;
@@ -87,11 +88,21 @@ export async function POST(req: NextRequest) {
     const memoryKb = Number(body?.memoryKb || 0);
     const handle = String(body?.handle || "anonymous").trim().slice(0, 64);
     const userRating = Number(body?.userRating || 1200);
+    const timezone = String(body?.timezone || "Asia/Kolkata").trim();
 
     if (!code || code.length < 10) {
       return NextResponse.json(
         { error: "Paste or write your solution code first (at least 10 characters)." },
         { status: 400 }
+      );
+    }
+
+    // Server-side enforcement: maintenanceMode, suspension, per-user AI disable, and daily quota
+    const guard = await enforceAiAccessAndQuota(req, handle, timezone);
+    if (!guard.allowed) {
+      return NextResponse.json(
+        { error: guard.error || "Access restricted." },
+        { status: guard.status || 403 }
       );
     }
 
@@ -104,7 +115,16 @@ export async function POST(req: NextRequest) {
     }
 
     const genAI = new GoogleGenerativeAI(apiKey);
-    const candidateModels = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
+    const preferredModel = guard.adminConfig.aiModel || "gemini-3.5-flash-lite";
+    const candidateModels = Array.from(
+      new Set([
+        preferredModel,
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+      ])
+    );
 
     const prompt = `You are a Grandmaster Codeforces code reviewer inside Monodot.
 Review the user's solution for Codeforces ${problemId} (${problemName}${rating ? `, rating ${rating}` : ""}${tags.length ? `, tags: ${tags.join(", ")}` : ""}).
@@ -136,7 +156,7 @@ ${code}`;
             model: modelName,
             generationConfig: {
               temperature: 0.35,
-              maxOutputTokens: 1400,
+              maxOutputTokens: 4096,
               responseMimeType: "application/json",
             },
           });
@@ -205,7 +225,7 @@ ${code}`;
         problemId,
         language,
         verdict: responsePayload.verdict,
-        engine: "gemini-3.5-flash-lite",
+        engine: usedEngine,
         topic: "code_optimize",
         latencyMs: Date.now() - startedAt,
       },

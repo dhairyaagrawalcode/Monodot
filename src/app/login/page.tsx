@@ -20,15 +20,6 @@ import {
 import { MonodotMark } from "@/components/app-shell";
 import { useMonodot } from "@/context/monodot-context";
 
-function generateVerificationToken(): string {
-  const chars = "abcdefghjkmnpqrstuvwxyz23456789";
-  let suffix = "";
-  for (let i = 0; i < 6; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return `monodot-verify-${suffix}`;
-}
-
 export default function ConnectCodeforcesPage() {
   const router = useRouter();
   const { hydrated, profile, settings, setVerifiedAccount } = useMonodot();
@@ -36,11 +27,29 @@ export default function ConnectCodeforcesPage() {
   const [googleEmail, setGoogleEmail] = useState("");
   const [editingEmail, setEditingEmail] = useState(false);
   const [handle, setHandle] = useState("");
-  const [token, setToken] = useState("monodot-verify-8f3k2a");
-  const [secondsLeft, setSecondsLeft] = useState(9 * 60 + 39);
+  const [token, setToken] = useState("monodot-verify-...");
+  const [challenge, setChallenge] = useState("");
+  const [secondsLeft, setSecondsLeft] = useState(15 * 60);
   const [copied, setCopied] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const fetchChallenge = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/cf/verify", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        token?: string;
+        challenge?: string;
+        expiresInSeconds?: number;
+      };
+      if (data.token && data.challenge) {
+        setToken(data.token);
+        setChallenge(data.challenge);
+        setSecondsLeft(data.expiresInSeconds ?? 15 * 60);
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -56,21 +65,21 @@ export default function ConnectCodeforcesPage() {
   }, [hydrated, profile.googleEmail, profile.handle]);
 
   useEffect(() => {
-    setToken(generateVerificationToken());
-  }, []);
+    void fetchChallenge();
+  }, [fetchChallenge]);
 
   useEffect(() => {
     const id = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          setToken(generateVerificationToken());
-          return 10 * 60;
+          void fetchChallenge();
+          return 15 * 60;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [fetchChallenge]);
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
@@ -97,6 +106,7 @@ export default function ConnectCodeforcesPage() {
         body: JSON.stringify({
           handle: handle.trim(),
           token,
+          challenge,
           timezone: settings.timezone,
           targetRating: settings.targetRating,
           googleEmail,

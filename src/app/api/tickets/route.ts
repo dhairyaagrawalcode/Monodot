@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getSupabaseAdmin,
@@ -6,6 +7,35 @@ import {
 
 const ALLOWED_CATEGORIES = new Set(["bug", "feature", "sync", "other"]);
 const ALLOWED_STATUSES = new Set(["open", "in_progress", "resolved"]);
+
+const TICKET_RATE_WINDOW_MS = 10 * 60 * 1000;
+const TICKET_MAX_PER_WINDOW = 5;
+declare global {
+  var __monodotTicketRate:
+    | Map<string, { count: number; resetAt: number }>
+    | undefined;
+}
+function checkTicketRateLimit(req: NextRequest): boolean {
+  if (!globalThis.__monodotTicketRate) {
+    globalThis.__monodotTicketRate = new Map();
+  }
+  const ip =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "local";
+  const now = Date.now();
+  const rec = globalThis.__monodotTicketRate.get(ip);
+  if (!rec || rec.resetAt <= now) {
+    globalThis.__monodotTicketRate.set(ip, {
+      count: 1,
+      resetAt: now + TICKET_RATE_WINDOW_MS,
+    });
+    return true;
+  }
+  if (rec.count >= TICKET_MAX_PER_WINDOW) return false;
+  rec.count++;
+  return true;
+}
 
 // GET /api/tickets — Admin only: fetch all support tickets from Postgres
 export async function GET(req: NextRequest) {
@@ -50,6 +80,13 @@ export async function GET(req: NextRequest) {
 // POST /api/tickets — Public user issue submission persisted to Postgres
 export async function POST(req: NextRequest) {
   try {
+    if (!checkTicketRateLimit(req)) {
+      return NextResponse.json(
+        { error: "Too many tickets submitted recently. Please wait a few minutes." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const category = String(body?.category || "bug").toLowerCase();
     const subject = String(body?.subject || "").trim().slice(0, 140);
@@ -58,8 +95,8 @@ export async function POST(req: NextRequest) {
     const handle = String(body?.handle || "").trim().slice(0, 64);
     const email = String(body?.email || "").trim().slice(0, 120);
     const code =
-      String(body?.code || "").trim() ||
-      `MD-${Math.floor(1000 + Math.random() * 9000)}`;
+      String(body?.code || "").trim().slice(0, 24) ||
+      `MD-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
     if (!subject || !description) {
       return NextResponse.json(

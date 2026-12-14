@@ -124,6 +124,21 @@ create table if not exists public.cf_sync_cache (
   synced_at timestamptz not null default now()
 );
 
+-- 11. Shared Codeforces Problem Statements (seeded from open dataset + user paste cache)
+create table if not exists public.cf_statements (
+  problem_id text primary key,
+  name text not null,
+  time_limit text not null default '2 seconds',
+  memory_limit text not null default '256 megabytes',
+  statement jsonb not null default '[]'::jsonb,
+  input_spec text not null default '',
+  output_spec text not null default '',
+  samples jsonb not null default '[]'::jsonb,
+  source text not null default 'dataset' check (source in ('curated', 'dataset', 'user-paste', 'ai-summary')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- =========================================================================
 -- PRODUCTION INDEXES (5,000+ User Scale)
 -- =========================================================================
@@ -135,6 +150,7 @@ create index if not exists idx_study_resources_tag_enabled on public.study_resou
 create index if not exists idx_support_tickets_status_created on public.support_tickets (status, created_at desc);
 create index if not exists idx_audit_logs_created on public.admin_audit_logs (created_at desc);
 create index if not exists idx_cf_sync_cache_synced_at on public.cf_sync_cache (synced_at desc);
+create index if not exists idx_cf_statements_source on public.cf_statements (source);
 
 -- =========================================================================
 -- ROW-LEVEL SECURITY (RLS)
@@ -149,6 +165,7 @@ alter table public.admin_config enable row level security;
 alter table public.admin_audit_logs enable row level security;
 alter table public.support_tickets enable row level security;
 alter table public.cf_sync_cache enable row level security;
+alter table public.cf_statements enable row level security;
 
 -- Authenticated users can insert their own support tickets and view their own submissions
 create policy "tickets_insert_own" on public.support_tickets
@@ -177,6 +194,9 @@ create policy "resources_select_public" on public.study_resources
 create policy "presets_select_public" on public.prompt_presets
   for select using (enabled = true);
 
+create policy "cf_statements_select_public" on public.cf_statements
+  for select using (true);
+
 -- admin_config & admin_audit_logs have NO public policies -> server service_role ONLY!
 
 -- =========================================================================
@@ -186,4 +206,4 @@ grant usage on schema public to service_role, authenticated, anon;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 grant select, insert, update, delete on public.profiles, public.user_settings, public.daily_sessions, public.bookmarks, public.support_tickets to authenticated;
-grant select on public.study_resources, public.prompt_presets to anon, authenticated;
+grant select on public.study_resources, public.prompt_presets, public.cf_statements to anon, authenticated;

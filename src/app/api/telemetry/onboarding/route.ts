@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase/server";
+import {
+  getAuthenticatedUserHandle,
+  getSupabaseAdmin,
+  isRequestAdminAuthorized,
+} from "@/lib/supabase/server";
 import { logPlatformEvent } from "@/lib/supabase/telemetry";
 
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       handle?: string;
+      fullName?: string;
+      age?: number;
       email?: string;
       college?: string;
       background?: string;
@@ -19,6 +25,16 @@ export async function POST(req: NextRequest) {
     }
 
     const handleKey = cleanHandle.toLowerCase();
+    const sessionHandle = getAuthenticatedUserHandle(req);
+    const isAdmin = isRequestAdminAuthorized(req);
+    if (!isAdmin && sessionHandle !== handleKey) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const fullName = (body.fullName || "").trim().slice(0, 80);
+    const age =
+      typeof body.age === "number" && body.age > 0 && body.age < 120
+        ? Math.round(body.age)
+        : undefined;
     const college = (body.college || "").trim().slice(0, 80);
     const background = (body.background || "").trim().slice(0, 40);
     const email = (body.email || "").trim().slice(0, 120);
@@ -42,10 +58,13 @@ export async function POST(req: NextRequest) {
 
           const mergedProfile = {
             ...prof,
+            fullName: fullName || (prof.fullName as string) || "",
+            ...(age ? { age } : {}),
             googleEmail: email || (prof.googleEmail as string) || "",
             college: college || (prevMeta.college as string) || "",
             background: background || (prof.background as string) || "",
             monodotMeta: {
+              ...prevMeta,
               joinedAt:
                 (prevMeta.joinedAt as string) || existing.synced_at || nowIso,
               baselineRating:

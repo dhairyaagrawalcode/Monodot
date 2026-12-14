@@ -19,6 +19,8 @@ import {
   FileText,
   Lightbulb,
   Loader2,
+  Maximize2,
+  Minimize2,
   Minus,
   PartyPopper,
   Pause,
@@ -104,7 +106,7 @@ interface StatementData {
   inputSpec: string;
   outputSpec: string;
   samples: { input: string; output: string; note?: string }[];
-  source: "curated" | "ai-summary";
+  source: "curated" | "dataset" | "user-paste" | "ai-summary";
 }
 
 interface VerdictInfo {
@@ -227,7 +229,12 @@ function SolveWorkspaceInner() {
     isBookmarked,
     toggleBookmark,
     syncCodeforcesNow,
+    dailyPromptsUsed,
+    dailyPromptLimit,
+    recordDailyPromptUsed,
+    timeRemainingLabel,
   } = useMonodot();
+  const aiLimitReached = dailyPromptsUsed >= dailyPromptLimit;
 
   const rawId = String(params?.problemId || "").toUpperCase();
   const parsedMatch = rawId.match(/^(\d{1,5})([A-Z]\d?)$/);
@@ -267,6 +274,7 @@ function SolveWorkspaceInner() {
 
   // Bottom IDE drawer
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [consoleTab, setConsoleTab] = useState<"samples" | "verdict" | "review">(
     "samples"
   );
@@ -283,6 +291,38 @@ function SolveWorkspaceInner() {
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const [review, setReview] = useState<OptimizeReview | null>(null);
   const [copiedOpt, setCopiedOpt] = useState(false);
+
+  // Paste Statement state (for brand-new CF problems not yet in Supabase)
+  const [pasteText, setPasteText] = useState("");
+  const [savingPaste, setSavingPaste] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+
+  const handleSavePastedStatement = async () => {
+    if (!pasteText.trim() || savingPaste) return;
+    setSavingPaste(true);
+    setPasteError(null);
+    try {
+      const res = await fetch("/api/cf/statement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          problemId: meta.problemId,
+          name: meta.name,
+          rawText: pasteText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not parse statement.");
+      setStatement(data as StatementData);
+      setPasteText("");
+    } catch (err) {
+      setPasteError(
+        err instanceof Error ? err.message : "Could not save statement."
+      );
+    } finally {
+      setSavingPaste(false);
+    }
+  };
 
   const alreadySolved = useMemo(
     () => (analytics.solvedProblemIds ?? []).includes(rawId),
@@ -510,6 +550,15 @@ function SolveWorkspaceInner() {
 
   const handleOptimize = async () => {
     if (!code.trim() || optimizing) return;
+    if (aiLimitReached) {
+      setConsoleOpen(true);
+      setConsoleTab("review");
+      setOptimizeError(
+        `Daily AI limit reached (${dailyPromptLimit}/${dailyPromptLimit} prompts used today). Resets in ${timeRemainingLabel}.`
+      );
+      return;
+    }
+    recordDailyPromptUsed();
     setOptimizing(true);
     setOptimizeError(null);
     setReview(null);
@@ -884,22 +933,50 @@ function SolveWorkspaceInner() {
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl bg-[#0e0e12] border border-white/[0.08] p-4 space-y-3">
-                    <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
-                      This is a very recent Codeforces problem whose full statement is behind Cloudflare. Open the official statement on Codeforces to read the exact constraints and samples, then code and submit right here.
-                    </p>
-                    <a
-                      href={meta.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => {
-                        if (elapsedSec === 0) setTimerRunning(true);
-                      }}
-                      className="w-full py-2.5 px-4 rounded-xl btn-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
-                    >
-                      <span>Open Full Statement on Codeforces</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                  <div className="rounded-xl bg-[#0e0e12] border border-white/[0.08] p-4 space-y-4">
+                    <div className="space-y-2.5">
+                      <p className="text-[13px] leading-[20px] text-[#a1a1aa]">
+                        This statement isn&apos;t in the shared database yet. Open it on Codeforces — or copy &amp; paste the problem text below once to save it for you and the AI Coach.
+                      </p>
+                      <a
+                        href={meta.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          if (elapsedSec === 0) setTimerRunning(true);
+                        }}
+                        className="w-full py-2.5 px-4 rounded-xl btn-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <span>Open Full Statement on Codeforces</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+
+                    <div className="pt-3 border-t border-white/[0.07] space-y-2">
+                      <label className="block text-[11.5px] font-medium text-[#d4d4d8]">
+                        Paste statement from Codeforces (auto-parses &amp; caches)
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={pasteText}
+                        onChange={(e) => setPasteText(e.target.value)}
+                        placeholder="Select and copy the problem statement + samples on Codeforces, then paste here..."
+                        className="w-full rounded-xl bg-[#09090c] border border-white/[0.09] focus:border-white/25 p-3 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none resize-y"
+                      />
+                      {pasteError && (
+                        <p className="text-[12px] text-[#fb7185]">{pasteError}</p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleSavePastedStatement()}
+                        disabled={savingPaste || pasteText.trim().length < 20}
+                        className="w-full py-2 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-[12px] font-medium text-[#fafafa] transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        {savingPaste
+                          ? "Parsing & saving..."
+                          : "Parse & Save Statement"}
+                      </button>
+                    </div>
                   </div>
                 )}
               </>
@@ -1053,8 +1130,16 @@ function SolveWorkspaceInner() {
 
           {/* Collapsible Bottom Console Drawer (Samples / Verdict / AI Review) */}
           {consoleOpen && (
-            <div className="shrink-0 max-h-[260px] border-t border-white/[0.08] bg-[#0b0b0f] flex flex-col overflow-hidden">
-              <div className="px-4 py-2 border-b border-white/[0.06] flex items-center justify-between gap-2">
+            <div
+              className={`shrink-0 border-t border-white/[0.08] bg-[#0b0b0f] flex flex-col overflow-hidden transition-[height,max-height] duration-200 ${
+                consoleExpanded
+                  ? "h-[72%] min-h-[380px]"
+                  : consoleTab === "review" && review
+                    ? "h-[54%] min-h-[340px]"
+                    : "max-h-[280px]"
+              }`}
+            >
+              <div className="px-4 py-2 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-1">
                   {(
                     [
@@ -1077,14 +1162,38 @@ function SolveWorkspaceInner() {
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setConsoleOpen(false)}
-                  aria-label="Collapse console"
-                  className="text-[#71717a] hover:text-[#fafafa] p-1 cursor-pointer"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setConsoleExpanded((v) => !v)}
+                    title={consoleExpanded ? "Restore console size" : "Expand console"}
+                    aria-label={consoleExpanded ? "Restore console size" : "Expand console"}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[#71717a] hover:text-[#fafafa] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  >
+                    {consoleExpanded ? (
+                      <>
+                        <Minimize2 className="w-3.5 h-3.5" />
+                        <span>Restore</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span>Expand</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConsoleOpen(false);
+                      setConsoleExpanded(false);
+                    }}
+                    aria-label="Collapse console"
+                    className="text-[#71717a] hover:text-[#fafafa] p-1 cursor-pointer"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
@@ -1240,17 +1349,26 @@ function SolveWorkspaceInner() {
                             </button>
                           </div>
                         </div>
-                        <p className="text-[12.5px] text-[#d4d4d8] leading-[19px]">
+                        <p className="text-[13px] text-[#d4d4d8] leading-[20px]">
                           {review.summary}
                         </p>
-                        <MonodotCodeEditor
-                          value={review.optimizedCode}
-                          language={language}
-                          readOnly
-                          minHeight="120px"
-                          maxHeight="200px"
-                          fontSize={12}
-                        />
+                        {review.improvements && review.improvements.length > 0 && (
+                          <ul className="space-y-1 text-[12.5px] text-[#a1a1aa] list-disc pl-4">
+                            {review.improvements.map((imp, idx) => (
+                              <li key={idx}>{imp}</li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="rounded-xl border border-white/[0.08] overflow-hidden">
+                          <MonodotCodeEditor
+                            value={review.optimizedCode}
+                            language={language}
+                            readOnly
+                            minHeight="220px"
+                            maxHeight={consoleExpanded ? "560px" : "360px"}
+                            fontSize={Math.max(13, fontSize)}
+                          />
+                        </div>
                       </div>
                     ) : (
                       <p className="text-[12.5px] text-[#71717a]">
@@ -1283,7 +1401,12 @@ function SolveWorkspaceInner() {
               <button
                 type="button"
                 onClick={() => void handleOptimize()}
-                disabled={optimizing || code.trim().length < 10}
+                disabled={optimizing || code.trim().length < 10 || aiLimitReached}
+                title={
+                  aiLimitReached
+                    ? `Daily AI limit reached (${dailyPromptLimit}/${dailyPromptLimit})`
+                    : `Uses 1 daily AI prompt (${dailyPromptsUsed}/${dailyPromptLimit} used today)`
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-40"
               >
                 {optimizing ? (

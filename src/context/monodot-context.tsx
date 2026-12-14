@@ -35,14 +35,14 @@ const DEFAULT_SETTINGS: UserSettings = {
 };
 
 const DEFAULT_PROFILE: CFProfile = {
-  handle: "monodot_demo",
-  rating: 1380,
-  maxRating: 1415,
-  rank: "Pupil",
-  maxRank: "Specialist",
-  isVerified: true,
+  handle: "",
+  rating: 0,
+  maxRating: 0,
+  rank: "Unrated",
+  maxRank: "Unrated",
+  isVerified: false,
   googleEmail: "",
-  lastSyncedAt: "2026-12-08T15:30:00.000Z",
+  lastSyncedAt: "",
 };
 
 const DEFAULT_FEATURED_PROMPTS: string[] = [
@@ -80,230 +80,27 @@ const DEFAULT_ADMIN_CONFIG: AdminConfig = {
 const DEFAULT_AUDIT_LOGS: AdminAuditEntry[] = [];
 
 const DEFAULT_ANALYTICS: CFAnalyticsData = {
-  solvedTodayCount: 1,
-  totalSolvedCount: 284,
-  solvedProblemIds: ["1985E", "1992A", "1992B", "4A", "230A"],
-  solvedSubmissions: [
-    {
-      submissionId: 301001,
-      problemId: "1992B",
-      contestId: 1992,
-      index: "B",
-      name: "Angry Monk",
-      rating: 1000,
-      tags: ["greedy", "sortings"],
-      language: "C++20 (GCC 13-64)",
-      runtimeMs: 46,
-      memoryKb: 2048,
-      submittedAt: 1797150000,
-      problemUrl: "https://codeforces.com/contest/1992/problem/B",
-      submissionUrl: "https://codeforces.com/contest/1992/submission/301001",
-    },
-    {
-      submissionId: 300988,
-      problemId: "230A",
-      contestId: 230,
-      index: "A",
-      name: "Dragons",
-      rating: 1000,
-      tags: ["greedy", "sortings"],
-      language: "C++20 (GCC 13-64)",
-      runtimeMs: 62,
-      memoryKb: 1024,
-      submittedAt: 1797060000,
-      problemUrl: "https://codeforces.com/contest/230/problem/A",
-      submissionUrl: "https://codeforces.com/contest/230/submission/300988",
-    },
-    {
-      submissionId: 300942,
-      problemId: "4A",
-      contestId: 4,
-      index: "A",
-      name: "Watermelon",
-      rating: 800,
-      tags: ["brute force", "math"],
-      language: "C++20 (GCC 13-64)",
-      runtimeMs: 30,
-      memoryKb: 0,
-      submittedAt: 1796970000,
-      problemUrl: "https://codeforces.com/contest/4/problem/A",
-      submissionUrl: "https://codeforces.com/contest/4/submission/300942",
-    },
-  ],
-  attemptedProblemMap: { "1979C": 1, "1992C": 3 },
-  last5AvgPerf: 1468,
-  momentumDelta: 88,
-  contests: [
-    {
-      contestId: 1992,
-      contestName: "Codeforces Round #992 (Div. 2)",
-      rank: 1842,
-      oldRating: 1356,
-      newRating: 1380,
-      ratingDelta: 24,
-      estimatedPerformance: 1468,
-      ratingUpdateTimeSeconds: 1796550000,
-      problems: [
-        {
-          index: "A",
-          name: "Only Pluses",
-          contestId: 1992,
-          rating: 800,
-          tags: ["brute force", "math"],
-          status: "AC",
-          solveTimeFormatted: "07:12",
-          solveTimeMinutes: 7,
-          wrongAttempts: 0,
-        },
-        {
-          index: "B",
-          name: "Angry Monk",
-          contestId: 1992,
-          rating: 1000,
-          tags: ["greedy", "sortings"],
-          status: "AC",
-          solveTimeFormatted: "21:40",
-          solveTimeMinutes: 22,
-          wrongAttempts: 1,
-        },
-        {
-          index: "C",
-          name: "Bitmask Invariants & Parity",
-          contestId: 1992,
-          rating: 1400,
-          tags: ["bitmasks", "greedy"],
-          status: "FAILED",
-          wrongAttempts: 3,
-        },
-        {
-          index: "D",
-          name: "Test of Love (Tree DP)",
-          contestId: 1992,
-          rating: 1600,
-          tags: ["dp", "trees"],
-          status: "UPSOLVE",
-          wrongAttempts: 0,
-        },
-        {
-          index: "E",
-          name: "Novice's Mistake",
-          contestId: 1992,
-          rating: 2100,
-          tags: ["brute force", "strings"],
-          status: "UNATTEMPTED",
-          wrongAttempts: 0,
-        },
-      ],
-      weakTopics: [
-        {
-          topic: "Bitmask Greedy & XOR Invariants",
-          tagKey: "bitmasks",
-          accuracy: 44,
-          solved: 9,
-          attempted: 20,
-          note: "Repeated off-by-one bit shifts on parity-constrained constructive arrays.",
-        },
-        {
-          topic: "Tree DP & Rerooting",
-          tagKey: "trees",
-          accuracy: 48,
-          solved: 11,
-          attempted: 23,
-          note: "Subtree state transitions stall when parent-child contribution must be inverted.",
-        },
-      ],
-    },
-    {
-      contestId: 1990,
-      contestName: "Codeforces Round #990 (Div. 2)",
-      rank: 2410,
-      oldRating: 1348,
-      newRating: 1356,
-      ratingDelta: 8,
-      estimatedPerformance: 1410,
-      ratingUpdateTimeSeconds: 1795950000,
-      problems: [
-        { index: "A", name: "Submission Bait", contestId: 1990, rating: 800, tags: ["greedy"], status: "AC", solveTimeFormatted: "05:44", solveTimeMinutes: 6, wrongAttempts: 0 },
-        { index: "B", name: "Array Craft", contestId: 1990, rating: 1200, tags: ["constructive algorithms"], status: "AC", solveTimeFormatted: "18:15", solveTimeMinutes: 18, wrongAttempts: 0 },
-        { index: "C", name: "Mad MAD Sum", contestId: 1990, rating: 1500, tags: ["greedy"], status: "FAILED", wrongAttempts: 2 },
-        { index: "D", name: "Grid Puzzle", contestId: 1990, rating: 1800, tags: ["dp"], status: "UPSOLVE", wrongAttempts: 0 },
-      ],
-      weakTopics: [
-        {
-          topic: "DP & Grid State Reduction",
-          tagKey: "dp",
-          accuracy: 52,
-          solved: 26,
-          attempted: 50,
-          note: "Grid state reduction requires tracking only 2x2 bitmask parity.",
-        },
-      ],
-    },
-    {
-      contestId: 1985,
-      contestName: "Codeforces Round #985 (Div. 4)",
-      rank: 1520,
-      oldRating: 1295,
-      newRating: 1348,
-      ratingDelta: 53,
-      estimatedPerformance: 1510,
-      ratingUpdateTimeSeconds: 1795150000,
-      problems: [
-        { index: "A", name: "Creating Words", contestId: 1985, rating: 800, tags: ["strings"], status: "AC", solveTimeFormatted: "02:10", solveTimeMinutes: 2, wrongAttempts: 0 },
-        { index: "B", name: "Maximum Multiple Sum", contestId: 1985, rating: 800, tags: ["math"], status: "AC", solveTimeFormatted: "06:30", solveTimeMinutes: 6, wrongAttempts: 0 },
-        { index: "C", name: "Good Prefixes", contestId: 1985, rating: 1000, tags: ["greedy"], status: "AC", solveTimeFormatted: "14:22", solveTimeMinutes: 14, wrongAttempts: 0 },
-        { index: "E", name: "Secret Box", contestId: 1985, rating: 1300, tags: ["math"], status: "AC", solveTimeFormatted: "41:18", solveTimeMinutes: 41, wrongAttempts: 1 },
-      ],
-      weakTopics: [
-        {
-          topic: "Binary Search Monotonic Predicates",
-          tagKey: "binary search",
-          accuracy: 79,
-          solved: 31,
-          attempted: 39,
-          note: "Guard 64-bit multiplication overflow inside monotonic predicate checks.",
-        },
-      ],
-    },
-  ],
-  tagStats: [
-    { tag: "dp", displayName: "DP", solved: 26, attempted: 50, accuracy: 52, maxRating: 1400, avgRating: 1210, isWeak: true },
-    { tag: "trees", displayName: "Trees", solved: 11, attempted: 23, accuracy: 48, maxRating: 1300, avgRating: 1180, isWeak: true },
-    { tag: "graphs", displayName: "Graphs", solved: 22, attempted: 36, accuracy: 61, maxRating: 1400, avgRating: 1240, isWeak: false },
-    { tag: "greedy", displayName: "Greedy", solved: 84, attempted: 113, accuracy: 74, maxRating: 1500, avgRating: 1190, isWeak: false },
-    { tag: "binary search", displayName: "Binary Search", solved: 31, attempted: 39, accuracy: 79, maxRating: 1500, avgRating: 1280, isWeak: false },
-    { tag: "bitmasks", displayName: "Bitmasks", solved: 9, attempted: 20, accuracy: 44, maxRating: 1300, avgRating: 1150, isWeak: true },
-    { tag: "number theory", displayName: "Number Theory", solved: 29, attempted: 44, accuracy: 66, maxRating: 1400, avgRating: 1200, isWeak: false },
-    { tag: "two pointers", displayName: "Two Pointers", solved: 24, attempted: 34, accuracy: 71, maxRating: 1400, avgRating: 1220, isWeak: false },
-  ],
-  speedByIndex: [
-    { index: "A", avgMinutes: 6, solvedCount: 28 },
-    { index: "B", avgMinutes: 19, solvedCount: 24 },
-    { index: "C", avgMinutes: 49, solvedCount: 12 },
-    { index: "D", avgMinutes: 76, solvedCount: 4 },
-    { index: "E", avgMinutes: 102, solvedCount: 1 },
-  ],
+  solvedTodayCount: 0,
+  totalSolvedCount: 0,
+  solvedProblemIds: [],
+  solvedSubmissions: [],
+  attemptedProblemMap: {},
+  last5AvgPerf: 0,
+  momentumDelta: 0,
+  contests: [],
+  tagStats: [],
+  speedByIndex: [],
   verdicts: {
-    ac: 312,
-    wa: 168,
-    tle: 39,
-    rte: 14,
-    mle: 4,
-    other: 6,
-    earlyWaCount: 61,
-    estimatedPenaltyLoss: 64,
+    ac: 0,
+    wa: 0,
+    tle: 0,
+    rte: 0,
+    mle: 0,
+    other: 0,
+    earlyWaCount: 0,
+    estimatedPenaltyLoss: 0,
   },
-  ratingBuckets: [
-    { rating: 800, count: 68 },
-    { rating: 900, count: 52 },
-    { rating: 1000, count: 47 },
-    { rating: 1100, count: 41 },
-    { rating: 1200, count: 36 },
-    { rating: 1300, count: 24 },
-    { rating: 1400, count: 12 },
-    { rating: 1500, count: 4 },
-    { rating: 1600, count: 0 },
-  ],
+  ratingBuckets: [],
   activityByDay: {},
 };
 
@@ -357,6 +154,9 @@ interface MonodotContextValue {
   analytics: CFAnalyticsData;
   settings: UserSettings;
   dailySession: DailyChatSession;
+  dailyPromptsUsed: number;
+  dailyPromptLimit: number;
+  recordDailyPromptUsed: () => void;
   seenProblemIds: string[];
   bookmarks: BookmarkedProblem[];
   curatedResources: StudyResource[];
@@ -366,6 +166,8 @@ interface MonodotContextValue {
   adminAuditLogs: AdminAuditEntry[];
   supportTickets: SupportTicket[];
   isDeviceLoggedIn: boolean;
+  accountSuspended: { suspended: boolean; reason: string };
+  aiDisabledForUser: boolean;
   onboardingStage: "none" | "form";
   isSyncing: boolean;
   syncError: string | null;
@@ -450,18 +252,25 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
   const [adminAuditLogs, setAdminAuditLogs] =
     useState<AdminAuditEntry[]>(DEFAULT_AUDIT_LOGS);
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
-  const [onboardedHandles, setOnboardedHandles] = useState<string[]>([
-    "monodot_demo",
-  ]);
-  const onboardedHandlesRef = useRef<string[]>(["monodot_demo"]);
+  const [onboardedHandles, setOnboardedHandles] = useState<string[]>([]);
+  const onboardedHandlesRef = useRef<string[]>([]);
   const [onboardingStage, setOnboardingStage] = useState<"none" | "form">(
     "none"
   );
   const [isDeviceLoggedIn, setIsDeviceLoggedIn] = useState(false);
+  const [accountSuspended, setAccountSuspended] = useState<{
+    suspended: boolean;
+    reason: string;
+  }>({ suspended: false, reason: "" });
+  const [aiDisabledForUser, setAiDisabledForUser] = useState(false);
+  const [userCustomDailyLimit, setUserCustomDailyLimit] = useState<
+    number | null
+  >(null);
   const [dailySession, setDailySession] = useState<DailyChatSession>({
     dateKey: "",
     messages: [],
   });
+  const [dailyPromptsUsed, setDailyPromptsUsed] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [timeRemainingLabel, setTimeRemainingLabel] = useState("14h 18m");
@@ -681,9 +490,6 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
   const setVerifiedAccount = useCallback(
     (nextProfile: CFProfile, nextAnalytics: CFAnalyticsData) => {
       const normalizedHandle = nextProfile.handle.trim().toLowerCase();
-      const isNewHandle =
-        normalizedHandle.length > 0 &&
-        !onboardedHandlesRef.current.includes(normalizedHandle);
 
       let mergedProfile: CFProfile = nextProfile;
       setProfile((prev) => {
@@ -706,6 +512,7 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
           age: nextProfile.age ?? (sameHandle ? prev.age : undefined),
           background:
             nextProfile.background ?? (sameHandle ? prev.background : undefined),
+          college: nextProfile.college ?? (sameHandle ? prev.college : undefined),
         };
         try {
           localStorage.setItem(
@@ -717,7 +524,11 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       });
       setAnalytics(nextAnalytics);
       setIsDeviceLoggedIn(true);
-      if (isNewHandle) {
+      const alreadyOnboarded =
+        Boolean(mergedProfile.monodotMeta?.onboardingCompleted) ||
+        (Boolean(mergedProfile.fullName?.trim()) &&
+          Boolean(mergedProfile.googleEmail?.trim()));
+      if (!alreadyOnboarded) {
         setOnboardingStage("form");
       }
       setVerificationLogs((prev) => {
@@ -792,6 +603,200 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
     settings.targetRating,
     settings.timezone,
   ]);
+
+  const dailyPromptLimit = Math.max(
+    0,
+    userCustomDailyLimit !== null
+      ? userCustomDailyLimit
+      : adminConfig.dailyPromptLimitPerUser || 20
+  );
+
+  // Live enforcement check against Supabase (runs on load + whenever tab regains focus)
+  // Enforces admin Revoke Verification, Suspend, Delete, Force Re-Onboarding, Custom Limit & AI Disable immediately.
+  useEffect(() => {
+    if (!hydrated || !isDeviceLoggedIn || !profile.handle) return;
+    let active = true;
+
+    const checkAccountStatus = async () => {
+      try {
+        const res = await fetch(
+          `/api/user/status?handle=${encodeURIComponent(profile.handle)}&tz=${encodeURIComponent(settings.timezone)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || !active) return;
+        const st = (await res.json()) as {
+          exists?: boolean;
+          enforce?: boolean;
+          isVerified?: boolean;
+          suspended?: boolean;
+          suspendedReason?: string;
+          aiDisabled?: boolean;
+          customDailyLimit?: number | null;
+          promptsToday?: number;
+          onboardingCompleted?: boolean;
+          fullName?: string;
+          googleEmail?: string;
+          college?: string;
+          background?: string;
+        };
+        if (!st.enforce || !active) return;
+
+        // 1. Deleted user OR Revoked verification -> immediately sign out to /login
+        if (!st.exists || st.isVerified === false) {
+          setIsDeviceLoggedIn(false);
+          setProfile(DEFAULT_PROFILE);
+          setAnalytics(DEFAULT_ANALYTICS);
+          setOnboardingStage("none");
+          setAccountSuspended({ suspended: false, reason: "" });
+          try {
+            localStorage.removeItem(STORAGE_KEYS.PROFILE);
+            localStorage.removeItem(STORAGE_KEYS.ANALYTICS);
+            localStorage.removeItem(STORAGE_KEYS.DAILY_CHAT);
+            localStorage.removeItem("monodot_onboarded_handles_v1");
+          } catch {}
+          return;
+        }
+
+        // 2. Suspension status
+        setAccountSuspended({
+          suspended: Boolean(st.suspended),
+          reason: st.suspendedReason || "",
+        });
+
+        // 3. Per-user AI disable, custom daily quota override & server-synced promptsToday
+        setAiDisabledForUser(Boolean(st.aiDisabled));
+        setUserCustomDailyLimit(
+          typeof st.customDailyLimit === "number" ? st.customDailyLimit : null
+        );
+        if (typeof st.promptsToday === "number") {
+          setDailyPromptsUsed(st.promptsToday);
+          try {
+            const todayKey = getDateKeyForTimezone(settings.timezone);
+            localStorage.setItem(
+              `monodot_daily_prompts_v1:${profile.handle.trim().toLowerCase()}`,
+              JSON.stringify({ dateKey: todayKey, count: st.promptsToday })
+            );
+          } catch {}
+        }
+
+        // 4. Force re-onboarding if admin reset onboardingCompleted to false
+        if (st.onboardingCompleted === false) {
+          setOnboardingStage("form");
+        }
+
+        // 5. Sync admin profile edits (fullName / email / college / background) down to local state
+        setProfile((prev) => {
+          const next: CFProfile = {
+            ...prev,
+            ...(st.fullName !== undefined ? { fullName: st.fullName } : {}),
+            ...(st.googleEmail !== undefined
+              ? { googleEmail: st.googleEmail }
+              : {}),
+            ...(st.college !== undefined ? { college: st.college } : {}),
+            ...(st.background
+              ? { background: st.background as CFProfile["background"] }
+              : {}),
+            monodotMeta: {
+              joinedAt: prev.monodotMeta?.joinedAt ?? new Date().toISOString(),
+              baselineRating: prev.monodotMeta?.baselineRating ?? prev.rating,
+              baselineSolvedCount:
+                prev.monodotMeta?.baselineSolvedCount ??
+                analytics.totalSolvedCount,
+              ...prev.monodotMeta,
+              ...(typeof st.onboardingCompleted === "boolean"
+                ? { onboardingCompleted: st.onboardingCompleted }
+                : {}),
+            },
+          };
+          try {
+            localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      } catch {}
+    };
+
+    void checkAccountStatus();
+
+    const onFocus = () => {
+      void checkAccountStatus();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void checkAccountStatus();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hydrated, isDeviceLoggedIn, profile.handle, analytics.totalSolvedCount]);
+
+  // Enforce mandatory onboarding form whenever a logged-in user has not completed their profile
+  useEffect(() => {
+    if (!hydrated || !isDeviceLoggedIn || !profile.handle) return;
+    const hasCompletedOnboarding =
+      Boolean(profile.monodotMeta?.onboardingCompleted) ||
+      (Boolean(profile.fullName?.trim()) && Boolean(profile.googleEmail?.trim()));
+    if (!hasCompletedOnboarding) {
+      setOnboardingStage("form");
+    }
+  }, [
+    hydrated,
+    isDeviceLoggedIn,
+    profile.handle,
+    profile.fullName,
+    profile.googleEmail,
+    profile.monodotMeta?.onboardingCompleted,
+  ]);
+
+  // Sync per-user daily prompt usage from localStorage (resets cleanly at midnight in user's timezone)
+  useEffect(() => {
+    if (!hydrated) return;
+    const todayKey = getDateKeyForTimezone(settings.timezone);
+    const handleKey = (profile.handle || "guest").trim().toLowerCase();
+    const storageKey = `monodot_daily_prompts_v1:${handleKey}`;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { dateKey?: string; count?: number };
+        if (parsed.dateKey === todayKey && typeof parsed.count === "number") {
+          const sessionUserCount =
+            dailySession.dateKey === todayKey
+              ? dailySession.messages.filter((m) => m.role === "user").length
+              : 0;
+          setDailyPromptsUsed(Math.max(parsed.count, sessionUserCount));
+          return;
+        }
+      }
+      const sessionUserCount =
+        dailySession.dateKey === todayKey
+          ? dailySession.messages.filter((m) => m.role === "user").length
+          : 0;
+      setDailyPromptsUsed(sessionUserCount);
+    } catch {
+      setDailyPromptsUsed(0);
+    }
+  }, [hydrated, profile.handle, settings.timezone, dailySession.dateKey, dailySession.messages]);
+
+  const recordDailyPromptUsed = useCallback(() => {
+    const todayKey = getDateKeyForTimezone(settings.timezone);
+    const handleKey = (profile.handle || "guest").trim().toLowerCase();
+    const storageKey = `monodot_daily_prompts_v1:${handleKey}`;
+    setDailyPromptsUsed((prev) => {
+      const next = prev + 1;
+      try {
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({ dateKey: todayKey, count: next })
+        );
+      } catch {}
+      return next;
+    });
+  }, [profile.handle, settings.timezone]);
 
   const appendMessages = useCallback(
     (msgs: ChatMessage[], newProblemIds: string[] = []) => {
@@ -1030,6 +1035,31 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  // Load live persisted AdminConfig (feature flags, global banner, AI limits) from Supabase
+  useEffect(() => {
+    if (!hydrated) return;
+    let active = true;
+    fetch("/api/admin/config", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.config) return;
+        const incoming = data.config as Partial<AdminConfig>;
+        setAdminConfig((prev) => {
+          const cleaned: Partial<AdminConfig> = {};
+          for (const [k, v] of Object.entries(incoming)) {
+            if (v !== undefined) {
+              (cleaned as Record<string, unknown>)[k] = v;
+            }
+          }
+          return { ...prev, ...cleaned };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [hydrated]);
+
   const updateAdminConfig = useCallback((patch: Partial<AdminConfig>) => {
     setAdminConfig((prev) => {
       const updated = { ...prev, ...patch };
@@ -1038,6 +1068,11 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       return updated;
     });
+    void fetch("/api/admin/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: patch }),
+    }).catch(() => {});
   }, []);
 
   const appendAuditLog = useCallback(
@@ -1170,6 +1205,17 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
           googleEmail: details.email.trim() || prev.googleEmail,
           background: details.background,
           college: cleanCollege ?? prev.college,
+          monodotMeta: {
+            joinedAt: prev.monodotMeta?.joinedAt ?? new Date().toISOString(),
+            baselineRating: prev.monodotMeta?.baselineRating ?? prev.rating,
+            baselineSolvedCount:
+              prev.monodotMeta?.baselineSolvedCount ??
+              analytics.totalSolvedCount,
+            college: cleanCollege ?? prev.monodotMeta?.college ?? "",
+            background: details.background,
+            onboardingCompleted: true,
+            onboardedAt: new Date().toISOString(),
+          },
         };
         try {
           localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(updated));
@@ -1184,6 +1230,8 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             handle: profile.handle,
+            fullName: details.fullName.trim(),
+            age: details.age,
             email: details.email.trim(),
             college: cleanCollege ?? "",
             background: details.background,
@@ -1256,16 +1304,26 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
   }, [profile.handle]);
 
   const signOutDevice = useCallback(() => {
+    const prevHandle = profile.handle.trim().toLowerCase();
     setIsDeviceLoggedIn(false);
     setProfile(DEFAULT_PROFILE);
     setAnalytics(DEFAULT_ANALYTICS);
     setOnboardingStage("none");
+    setAccountSuspended({ suspended: false, reason: "" });
+    setDailyPromptsUsed(0);
+    onboardedHandlesRef.current = [];
+    setOnboardedHandles([]);
+    void fetch("/api/user/logout", { method: "POST" }).catch(() => {});
     try {
       localStorage.removeItem(STORAGE_KEYS.PROFILE);
       localStorage.removeItem(STORAGE_KEYS.ANALYTICS);
       localStorage.removeItem(STORAGE_KEYS.DAILY_CHAT);
+      localStorage.removeItem("monodot_onboarded_handles_v1");
+      if (prevHandle) {
+        localStorage.removeItem(`monodot_daily_prompts_v1:${prevHandle}`);
+      }
     } catch {}
-  }, []);
+  }, [profile.handle]);
 
   const value = useMemo(
     () => ({
@@ -1274,6 +1332,9 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       analytics,
       settings,
       dailySession,
+      dailyPromptsUsed,
+      dailyPromptLimit,
+      recordDailyPromptUsed,
       seenProblemIds,
       bookmarks,
       curatedResources,
@@ -1283,6 +1344,8 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       adminAuditLogs,
       supportTickets,
       isDeviceLoggedIn,
+      accountSuspended,
+      aiDisabledForUser,
       onboardingStage,
       isSyncing,
       syncError,
@@ -1326,6 +1389,9 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       analytics,
       settings,
       dailySession,
+      dailyPromptsUsed,
+      dailyPromptLimit,
+      recordDailyPromptUsed,
       seenProblemIds,
       bookmarks,
       curatedResources,
@@ -1335,6 +1401,8 @@ export function MonodotProvider({ children }: { children: React.ReactNode }) {
       adminAuditLogs,
       supportTickets,
       isDeviceLoggedIn,
+      accountSuspended,
+      aiDisabledForUser,
       onboardingStage,
       isSyncing,
       syncError,

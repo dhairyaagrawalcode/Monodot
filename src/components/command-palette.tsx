@@ -7,6 +7,7 @@ import {
   BarChart3,
   Bookmark,
   Bug,
+  Code2,
   Coffee,
   EyeOff,
   GitBranch,
@@ -34,6 +35,11 @@ interface CommandItem {
 export function CommandPalette() {
   const router = useRouter();
   const {
+    hydrated,
+    isDeviceLoggedIn,
+    onboardingStage,
+    accountSuspended,
+    adminConfig,
     settings,
     updateSettings,
     syncCodeforcesNow,
@@ -41,12 +47,23 @@ export function CommandPalette() {
     clearTodaysDesk,
   } = useMonodot();
 
+  const canUsePalette =
+    hydrated &&
+    isDeviceLoggedIn &&
+    onboardingStage === "none" &&
+    !accountSuspended.suspended &&
+    !adminConfig.maintenanceMode;
+
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (!canUsePalette) {
+      setOpen(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -63,7 +80,7 @@ export function CommandPalette() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("monodot:open-command-palette", onCustomOpen);
     };
-  }, []);
+  }, [canUsePalette]);
 
   useEffect(() => {
     if (open) {
@@ -104,6 +121,14 @@ export function CommandPalette() {
         hint: "Stats",
         icon: BarChart3,
         onSelect: () => router.push("/analysis"),
+      },
+      {
+        id: "nav-solved",
+        group: "Go to",
+        label: "Solved & Code Lab",
+        hint: "Code",
+        icon: Code2,
+        onSelect: () => router.push("/solved"),
       },
       {
         id: "nav-upsolve",

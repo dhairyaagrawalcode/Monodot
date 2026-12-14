@@ -148,7 +148,10 @@ interface LiveAdminOverview {
   }[];
   topTopics: { topic: string; count: number }[];
   users: (AdminVerificationLog & {
+    fullName?: string;
     college?: string;
+    background?: string;
+    role?: "student" | "mentor" | "beta" | "admin";
     rating?: number;
     baselineRating?: number;
     ratingGainSinceJoin?: number;
@@ -156,6 +159,10 @@ interface LiveAdminOverview {
     postJoinSolves?: number;
     activeDaysCount?: number;
     momentumDelta?: number;
+    customDailyLimit?: number | null;
+    suspendedReason?: string;
+    aiDisabled?: boolean;
+    onboardingCompleted?: boolean;
   })[];
   tickets: SupportTicket[];
   auditLogs: AdminAuditEntry[];
@@ -526,10 +533,88 @@ export default function AdminOperationsConsolePage() {
     });
   }, [effectiveTickets, ticketFilter, searchQuery]);
 
-  const selectedUser: AdminVerificationLog | null = useMemo(
-    () => effectiveUsers.find((u) => u.id === selectedUserId) ?? null,
+  const selectedUser = useMemo(
+    () =>
+      (effectiveUsers.find((u) => u.id === selectedUserId) as
+        | LiveAdminOverview["users"][number]
+        | undefined) ?? null,
     [effectiveUsers, selectedUserId]
   );
+
+  // Full Admin User Inspector editable form state (persisted to Supabase via POST /api/admin/users)
+  const [editFullName, setEditFullName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editCollege, setEditCollege] = useState("");
+  const [editBackground, setEditBackground] = useState("");
+  const [editRole, setEditRole] = useState<"student" | "mentor" | "beta" | "admin">("student");
+  const [editCustomLimit, setEditCustomLimit] = useState("");
+  const [editAdminNotes, setEditAdminNotes] = useState("");
+  const [editSuspendedReason, setEditSuspendedReason] = useState("");
+  const [editAiDisabled, setEditAiDisabled] = useState(false);
+  const [savingUser, setSavingUser] = useState(false);
+  const [userActionBanner, setUserActionBanner] = useState<string | null>(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState(false);
+
+  useEffect(() => {
+    if (!selectedUser) return;
+    setEditFullName(selectedUser.fullName ?? "");
+    setEditEmail(selectedUser.email === "—" ? "" : (selectedUser.email ?? ""));
+    setEditCollege(selectedUser.college ?? "");
+    setEditBackground(selectedUser.background ?? "");
+    setEditRole((selectedUser.role as "student" | "mentor" | "beta" | "admin") || "student");
+    setEditCustomLimit(
+      typeof selectedUser.customDailyLimit === "number"
+        ? String(selectedUser.customDailyLimit)
+        : ""
+    );
+    setEditAdminNotes(selectedUser.adminNotes ?? "");
+    setEditSuspendedReason(selectedUser.suspendedReason ?? "");
+    setEditAiDisabled(Boolean(selectedUser.aiDisabled));
+    setUserActionBanner(null);
+    setConfirmDeleteUser(false);
+  }, [selectedUser]);
+
+  const runAdminUserAction = async (
+    action:
+      | "update_profile"
+      | "toggle_suspend"
+      | "toggle_verify"
+      | "force_reonboarding"
+      | "reset_today_quota"
+      | "delete_user",
+    patch?: Record<string, unknown>,
+    successMsg?: string
+  ) => {
+    if (!selectedUser || savingUser) return;
+    setSavingUser(true);
+    setUserActionBanner(null);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          handle: selectedUser.handle,
+          action,
+          patch,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Action failed.");
+
+      if (action === "delete_user") {
+        setSelectedUserId(null);
+      } else {
+        setUserActionBanner(successMsg || "Saved to database.");
+      }
+      await fetchLiveOverview();
+    } catch (err) {
+      setUserActionBanner(
+        err instanceof Error ? `Error: ${err.message}` : "Action failed."
+      );
+    } finally {
+      setSavingUser(false);
+    }
+  };
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -3152,7 +3237,7 @@ export default function AdminOperationsConsolePage() {
           </motion.div>
         </div>
 
-        {/* SLIDE-OVER USER INSPECTOR DRAWER */}
+        {/* SLIDE-OVER FULL PLATFORM USER CONTROL DRAWER */}
         <AnimatePresence>
           {selectedUser && (
             <>
@@ -3168,15 +3253,26 @@ export default function AdminOperationsConsolePage() {
                 animate={{ x: 0 }}
                 exit={{ x: "100%" }}
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute top-0 right-0 bottom-0 z-40 w-full max-w-[420px] bg-[#0c0c10] border-l border-white/[0.1] p-6 flex flex-col justify-between overflow-y-auto shadow-2xl"
+                className="absolute top-0 right-0 bottom-0 z-40 w-full max-w-[480px] bg-[#0c0c10] border-l border-white/[0.1] p-6 flex flex-col justify-between overflow-y-auto shadow-2xl"
               >
-                <div className="space-y-6">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-mono text-[16px] font-semibold text-[#fafafa]">
-                        {selectedUser.handle}
+                <div className="space-y-5">
+                  {/* Header */}
+                  <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.07]">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[16px] font-semibold text-[#fafafa]">
+                          {selectedUser.handle}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.1] font-mono text-[10px] uppercase text-[#d4d4d8]">
+                          {editRole}
+                        </span>
+                        {selectedUser.suspended && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#f43f5e]/15 border border-[#f43f5e]/30 font-mono text-[10px] uppercase text-[#fb7185]">
+                            Suspended
+                          </span>
+                        )}
                       </div>
-                      <div className="text-[12.5px] text-[#71717a]">
+                      <div className="text-[12px] text-[#71717a] mt-0.5 truncate">
                         {selectedUser.email}
                       </div>
                     </div>
@@ -3184,148 +3280,392 @@ export default function AdminOperationsConsolePage() {
                       type="button"
                       onClick={() => setSelectedUserId(null)}
                       aria-label="Close inspector"
-                      className="w-8 h-8 rounded-lg hover:bg-white/[0.06] text-[#a1a1aa] flex items-center justify-center cursor-pointer"
+                      className="w-8 h-8 rounded-lg hover:bg-white/[0.06] text-[#a1a1aa] flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
-                  {/* Account Metadata */}
-                  <div className="grid grid-cols-2 gap-3 text-[12.5px]">
-                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
-                      <div className="text-[#71717a] text-[11px]">Rating</div>
-                      <div className="font-mono text-[#fafafa] mt-0.5">
+                  {userActionBanner && (
+                    <div
+                      className={`rounded-xl px-3.5 py-2.5 text-[12px] border ${
+                        userActionBanner.startsWith("Error:")
+                          ? "bg-[#f43f5e]/10 border-[#f43f5e]/25 text-[#fb7185]"
+                          : "bg-[#10b981]/10 border-[#10b981]/25 text-[#34d399]"
+                      }`}
+                    >
+                      {userActionBanner}
+                    </div>
+                  )}
+
+                  {/* Live Telemetry Snapshot */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[12px]">
+                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5">
+                      <div className="text-[#71717a] text-[10.5px]">Rating</div>
+                      <div className="font-mono text-[#fafafa] mt-0.5 truncate">
                         {selectedUser.ratingLabel}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
-                      <div className="text-[#71717a] text-[11px]">Joined</div>
+                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5">
+                      <div className="text-[#71717a] text-[10.5px]">Solved</div>
                       <div className="font-mono text-[#fafafa] mt-0.5">
-                        {selectedUser.joinedLabel ?? "Dec 2026"}
+                        +{selectedUser.postJoinSolves ?? 0}{" "}
+                        <span className="text-[#71717a]">
+                          ({selectedUser.solvedCount ?? 0})
+                        </span>
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5">
+                      <div className="text-[#71717a] text-[10.5px]">Prompts</div>
+                      <div className="font-mono text-[#fafafa] mt-0.5 tabular-nums">
+                        {selectedUser.promptsToday ?? 0} /{" "}
+                        {editCustomLimit.trim() !== ""
+                          ? editCustomLimit
+                          : adminConfig.dailyPromptLimitPerUser}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5">
+                      <div className="text-[#71717a] text-[10.5px]">Onboarded</div>
+                      <div
+                        className={`font-mono mt-0.5 ${
+                          selectedUser.onboardingCompleted
+                            ? "text-[#34d399]"
+                            : "text-[#fbbf24]"
+                        }`}
+                      >
+                        {selectedUser.onboardingCompleted ? "Yes" : "Pending"}
                       </div>
                     </div>
                   </div>
 
-                  {/* Global Daily Prompt Usage (Same limit for all users) */}
-                  <div className="rounded-xl bg-[#09090b] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
-                    <span className="text-[#a1a1aa]">
-                      Prompts Today (Global Limit)
-                    </span>
-                    <span className="font-mono text-[#fafafa] tabular-nums">
-                      {selectedUser.promptsToday ?? 0} /{" "}
-                      {adminConfig.dailyPromptLimitPerUser}
-                    </span>
-                  </div>
+                  {/* Editable Profile, Role & Quota Controls */}
+                  <div className="space-y-3 pt-1">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-[#71717a]">
+                      Profile &amp; Access Controls (Persisted to DB)
+                    </div>
 
-                  {/* Admin Notes */}
-                  <div className="space-y-1.5">
-                    <label className="text-[12.5px] text-[#a1a1aa]">
-                      Internal Admin Notes
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={selectedUser.adminNotes ?? ""}
-                      onChange={(e) =>
-                        updateUserRecord(selectedUser.id, {
-                          adminNotes: e.target.value,
-                        })
-                      }
-                      placeholder="Add internal notes about this user..."
-                      className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] p-3 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/30"
-                    />
-                  </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="text-[11.5px] text-[#a1a1aa]">
+                          Full Name
+                        </label>
+                        <input
+                          type="text"
+                          value={editFullName}
+                          onChange={(e) => setEditFullName(e.target.value)}
+                          placeholder="Student name"
+                          className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/30"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11.5px] text-[#a1a1aa]">
+                          Email
+                        </label>
+                        <input
+                          type="email"
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                          placeholder="student@email.com"
+                          className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/30"
+                        />
+                      </div>
+                    </div>
 
-                  {/* Granular Actions */}
-                  <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-[#71717a] mb-2">
-                      Account Actions
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="text-[11.5px] text-[#a1a1aa]">
+                          College / Campus
+                        </label>
+                        <input
+                          type="text"
+                          value={editCollege}
+                          onChange={(e) => setEditCollege(e.target.value)}
+                          placeholder="e.g. NST Sonipat"
+                          className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/30"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11.5px] text-[#a1a1aa]">
+                          Background
+                        </label>
+                        <select
+                          value={editBackground}
+                          onChange={(e) => setEditBackground(e.target.value)}
+                          className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 text-[12.5px] text-[#fafafa] focus:outline-none focus:border-white/30"
+                        >
+                          <option value="">Not set</option>
+                          <option value="School Student">School Student</option>
+                          <option value="College Student">College Student</option>
+                          <option value="Working / Self-Taught">
+                            Working / Self-Taught
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="text-[11.5px] text-[#a1a1aa]">
+                          Platform Role
+                        </label>
+                        <select
+                          value={editRole}
+                          onChange={(e) =>
+                            setEditRole(
+                              e.target.value as
+                                | "student"
+                                | "mentor"
+                                | "beta"
+                                | "admin"
+                            )
+                          }
+                          className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 text-[12.5px] text-[#fafafa] focus:outline-none focus:border-white/30"
+                        >
+                          <option value="student">Student</option>
+                          <option value="beta">Beta Tester</option>
+                          <option value="mentor">Mentor</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11.5px] text-[#a1a1aa]">
+                          Custom Daily AI Limit
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={999}
+                          value={editCustomLimit}
+                          onChange={(e) => setEditCustomLimit(e.target.value)}
+                          placeholder={`Global (${adminConfig.dailyPromptLimitPerUser})`}
+                          className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] px-3 py-2 font-mono text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/30"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Per-User AI Kill Switch */}
+                    <div className="rounded-xl bg-[#09090b] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[12.5px] font-medium text-[#fafafa]">
+                          Disable AI Coach &amp; Optimizer
+                        </div>
+                        <div className="text-[11px] text-[#71717a]">
+                          Block Gemini calls for this user without suspending account
+                        </div>
+                      </div>
+                      <SwitchControl
+                        checked={editAiDisabled}
+                        onChange={() => setEditAiDisabled((v) => !v)}
+                        label="Disable AI for user"
+                      />
+                    </div>
+
+                    {/* Internal Admin Notes */}
+                    <div className="space-y-1">
+                      <label className="text-[11.5px] text-[#a1a1aa]">
+                        Internal Admin Notes
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={editAdminNotes}
+                        onChange={(e) => setEditAdminNotes(e.target.value)}
+                        placeholder="Add internal notes about this user..."
+                        className="w-full rounded-xl bg-[#09090b] border border-white/[0.1] p-2.5 text-[12.5px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/30"
+                      />
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const nextStatus =
-                          selectedUser.status === "Verified"
-                            ? "Pending Token"
-                            : "Verified";
-                        updateVerificationStatus(selectedUser.id, nextStatus);
-                        appendAuditLog({
-                          actor: "admin",
-                          category: "user",
-                          action:
-                            nextStatus === "Verified"
-                              ? "Approved Handle Verification"
-                              : "Revoked Handle Verification",
-                          detail: `${selectedUser.handle} (${selectedUser.email})`,
-                        });
-                      }}
-                      className="w-full py-2.5 px-4 rounded-xl btn-white text-[12.5px] font-semibold cursor-pointer"
+                      disabled={savingUser}
+                      onClick={() =>
+                        void runAdminUserAction(
+                          "update_profile",
+                          {
+                            fullName: editFullName,
+                            email: editEmail,
+                            college: editCollege,
+                            background: editBackground,
+                            role: editRole,
+                            customDailyLimit:
+                              editCustomLimit.trim() === ""
+                                ? null
+                                : Number(editCustomLimit),
+                            aiDisabled: editAiDisabled,
+                            adminNotes: editAdminNotes,
+                          },
+                          "User profile, role & quota saved to Supabase."
+                        )
+                      }
+                      className="w-full py-2.5 px-4 rounded-xl btn-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
                     >
-                      {selectedUser.status === "Verified"
-                        ? "Revoke Verification"
-                        : "Approve Verification"}
+                      {savingUser ? "Saving..." : "Save User Changes"}
                     </button>
+                  </div>
+
+                  {/* Account & Lifecycle Actions */}
+                  <div className="space-y-2.5 pt-3 border-t border-white/[0.06]">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-[#71717a]">
+                      Account &amp; Lifecycle Controls
+                    </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          void syncCodeforcesNow();
-                          appendAuditLog({
-                            actor: "admin",
-                            category: "user",
-                            action: "Forced CF Resync",
-                            detail: selectedUser.handle,
-                          });
+                        disabled={savingUser}
+                        onClick={async () => {
+                          setSavingUser(true);
+                          setUserActionBanner(null);
+                          try {
+                            const res = await fetch(
+                              `/api/cf/sync?handle=${encodeURIComponent(
+                                selectedUser.handle
+                              )}&force=1`
+                            );
+                            if (!res.ok) throw new Error("CF sync failed.");
+                            await fetchLiveOverview();
+                            setUserActionBanner(
+                              `Forced fresh Codeforces sync for ${selectedUser.handle}.`
+                            );
+                          } catch (e) {
+                            setUserActionBanner(
+                              `Error: ${e instanceof Error ? e.message : "Sync failed"}`
+                            );
+                          } finally {
+                            setSavingUser(false);
+                          }
                         }}
-                        disabled={isSyncing}
-                        className="py-2 px-3 rounded-xl btn-subtle text-[12px] font-medium cursor-pointer"
+                        className="py-2 px-3 rounded-xl btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-50"
                       >
-                        Force CF Sync
+                        Force Live CF Sync
                       </button>
+
                       <button
                         type="button"
-                        onClick={() => {
-                          clearTodaysDesk();
-                          appendAuditLog({
-                            actor: "admin",
-                            category: "user",
-                            action: "Cleared Today Session",
-                            detail: selectedUser.handle,
-                          });
-                        }}
-                        className="py-2 px-3 rounded-xl btn-subtle text-[12px] font-medium cursor-pointer"
+                        disabled={savingUser}
+                        onClick={() =>
+                          void runAdminUserAction(
+                            "force_reonboarding",
+                            undefined,
+                            "User will be required to complete onboarding on next load."
+                          )
+                        }
+                        className="py-2 px-3 rounded-xl btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-50"
                       >
-                        Reset Today Chat
+                        Force Re-Onboarding
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingUser}
+                        onClick={() =>
+                          void runAdminUserAction(
+                            "toggle_verify",
+                            { isVerified: selectedUser.status !== "Verified" },
+                            selectedUser.status === "Verified"
+                              ? "Handle verification revoked."
+                              : "Handle marked as verified."
+                          )
+                        }
+                        className="py-2 px-3 rounded-xl btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        {selectedUser.status === "Verified"
+                          ? "Revoke Verification"
+                          : "Approve Verification"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingUser}
+                        onClick={() =>
+                          void runAdminUserAction(
+                            "reset_today_quota",
+                            undefined,
+                            "Reset user's daily AI prompt quota to 0 in Supabase."
+                          )
+                        }
+                        className="py-2 px-3 rounded-xl btn-subtle text-[12px] font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        Reset Today Quota
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextSusp = !selectedUser.suspended;
-                        updateUserRecord(selectedUser.id, {
-                          suspended: nextSusp,
-                        });
-                        appendAuditLog({
-                          actor: "admin",
-                          category: "user",
-                          action: nextSusp
-                            ? "Suspended User Account"
-                            : "Unsuspended User Account",
-                          detail: `${selectedUser.handle} (${selectedUser.email})`,
-                        });
-                      }}
-                      className={`w-full py-2 px-4 rounded-xl border text-[12px] font-medium cursor-pointer transition-colors ${
-                        selectedUser.suspended
-                          ? "bg-[#10b981]/12 border-[#10b981]/30 text-[#34d399]"
-                          : "bg-[#f43f5e]/10 border-[#f43f5e]/25 text-[#fb7185] hover:bg-[#f43f5e]/20"
-                      }`}
-                    >
-                      {selectedUser.suspended
-                        ? "Unsuspend Account"
-                        : "Suspend Account"}
-                    </button>
+                    {/* Suspend / Unsuspend with Reason */}
+                    <div className="space-y-1.5 pt-1">
+                      <input
+                        type="text"
+                        value={editSuspendedReason}
+                        onChange={(e) => setEditSuspendedReason(e.target.value)}
+                        placeholder="Optional suspension reason (e.g. Spam / abuse)"
+                        className="w-full rounded-xl bg-[#09090b] border border-white/[0.09] px-3 py-2 text-[12px] text-[#fafafa] placeholder:text-[#52525b] focus:outline-none focus:border-white/25"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingUser}
+                        onClick={() =>
+                          void runAdminUserAction(
+                            "toggle_suspend",
+                            {
+                              suspended: !selectedUser.suspended,
+                              suspendedReason: editSuspendedReason,
+                            },
+                            selectedUser.suspended
+                              ? "User account unsuspended."
+                              : "User account suspended in database."
+                          )
+                        }
+                        className={`w-full py-2 px-4 rounded-xl border text-[12px] font-medium cursor-pointer transition-colors disabled:opacity-50 ${
+                          selectedUser.suspended
+                            ? "bg-[#10b981]/12 border-[#10b981]/30 text-[#34d399]"
+                            : "bg-[#f43f5e]/10 border-[#f43f5e]/25 text-[#fb7185] hover:bg-[#f43f5e]/20"
+                        }`}
+                      >
+                        {selectedUser.suspended
+                          ? "Unsuspend Account"
+                          : "Suspend Account"}
+                      </button>
+                    </div>
+
+                    {/* Danger Zone: Delete User Data */}
+                    <div className="pt-2">
+                      {!confirmDeleteUser ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteUser(true)}
+                          className="w-full py-2 px-4 rounded-xl bg-transparent hover:bg-[#f43f5e]/10 border border-white/[0.08] hover:border-[#f43f5e]/30 text-[12px] text-[#71717a] hover:text-[#fb7185] transition-colors cursor-pointer"
+                        >
+                          Delete User Record from Database...
+                        </button>
+                      ) : (
+                        <div className="rounded-xl bg-[#f43f5e]/10 border border-[#f43f5e]/30 p-3 space-y-2">
+                          <p className="text-[11.5px] text-[#fda4af]">
+                            Permanently delete{" "}
+                            <strong className="font-mono text-[#fafafa]">
+                              {selectedUser.handle}
+                            </strong>{" "}
+                            from Supabase?
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={savingUser}
+                              onClick={() =>
+                                void runAdminUserAction("delete_user")
+                              }
+                              className="flex-1 py-1.5 rounded-lg bg-[#f43f5e] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteUser(false)}
+                              className="flex-1 py-1.5 rounded-lg bg-white/[0.07] text-[#d4d4d8] text-[12px] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -3333,7 +3673,7 @@ export default function AdminOperationsConsolePage() {
                   href={`https://codeforces.com/profile/${selectedUser.handle}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-6 w-full py-2 px-4 rounded-xl btn-subtle text-[12px] font-medium inline-flex items-center justify-center gap-1.5"
+                  className="mt-5 w-full py-2 px-4 rounded-xl btn-subtle text-[12px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#38bdf8]" />
                   <span>Open Codeforces Profile ↗</span>

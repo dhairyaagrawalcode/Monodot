@@ -1,7 +1,14 @@
-import { NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  getSupabaseAdmin,
+  isRequestAdminAuthorized,
+} from "@/lib/supabase/server";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!isRequestAdminAuthorized(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return NextResponse.json(

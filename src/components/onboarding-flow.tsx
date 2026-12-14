@@ -24,12 +24,17 @@ const BACKGROUNDS: NonNullable<CFProfile["background"]>[] = [
 export function OnboardingFlow() {
   const pathname = usePathname();
   const {
+    hydrated,
     profile,
     settings,
     onboardingStage,
     saveOnboardingProfile,
-    dismissOnboarding,
   } = useMonodot();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Form state (always starts empty for a fresh user)
   const [fullName, setFullName] = useState("");
@@ -47,10 +52,13 @@ export function OnboardingFlow() {
     settings.preferredLanguage
   );
 
-  // Only show on main workspace pages
+  // Show on all workspace pages so first-time users cannot bypass the setup form
   const isWorkspaceRoute =
     pathname.startsWith("/coach") ||
+    pathname.startsWith("/roadmap") ||
     pathname.startsWith("/analysis") ||
+    pathname.startsWith("/solved") ||
+    pathname.startsWith("/solve") ||
     pathname.startsWith("/upsolve") ||
     pathname.startsWith("/settings");
 
@@ -73,7 +81,9 @@ export function OnboardingFlow() {
     settings.targetRating,
   ]);
 
-  if (!isWorkspaceRoute || onboardingStage === "none") return null;
+  if (!mounted || !hydrated || !isWorkspaceRoute || onboardingStage === "none") {
+    return null;
+  }
 
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -294,15 +304,11 @@ export function OnboardingFlow() {
               </div>
             </div>
 
-            {/* Footer CTA */}
+            {/* Footer CTA (Required for first-time signup — no skip) */}
             <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/[0.07]">
-              <button
-                type="button"
-                onClick={dismissOnboarding}
-                className="text-[12.5px] text-[#71717a] hover:text-[#fafafa] cursor-pointer"
-              >
-                Skip setup
-              </button>
+              <span className="text-[11.5px] text-[#71717a]">
+                Complete your profile to enter Monodot
+              </span>
               <button
                 type="submit"
                 disabled={!fullName.trim() || !email.trim()}
